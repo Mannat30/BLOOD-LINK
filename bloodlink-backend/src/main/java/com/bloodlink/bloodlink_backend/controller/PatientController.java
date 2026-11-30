@@ -2,13 +2,15 @@ package com.bloodlink.bloodlink_backend.controller;
 
 import com.bloodlink.bloodlink_backend.dto.PatientRequest;
 import com.bloodlink.bloodlink_backend.dto.PatientResponse;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.service.PatientService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.UUID;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/patient")
@@ -16,53 +18,61 @@ public class PatientController {
 
     private final PatientService patientService;
 
-    public PatientController(
-            PatientService patientService) {
-
+    public PatientController(PatientService patientService) {
         this.patientService = patientService;
     }
 
-
-    // =====================================================
-    // CREATE PATIENT PROFILE
-    // =====================================================
-
-    @PostMapping("/{userId}")
+    @PostMapping("/profile")
     public PatientResponse createProfile(
-            @PathVariable UUID userId,
-            @Valid @RequestBody PatientRequest request) {
+            @Valid @RequestBody PatientRequest request,
+            @AuthenticationPrincipal User requester) {
+
+        checkPatient(requester);
 
         return patientService.createProfile(
-                userId,
+                requester.getId(),
                 request
         );
     }
 
-
-    // =====================================================
-    // GET PATIENT PROFILE
-    // =====================================================
-
-    @GetMapping("/{userId}")
+    @GetMapping("/profile")
     public PatientResponse getProfile(
-            @PathVariable UUID userId) {
+            @AuthenticationPrincipal User requester) {
 
-        return patientService.getProfile(userId);
+        checkPatient(requester);
+
+        return patientService.getProfile(requester.getId());
     }
 
-
-    // =====================================================
-    // UPDATE PATIENT PROFILE
-    // =====================================================
-
-    @PutMapping("/{userId}")
+    @PutMapping("/profile")
     public PatientResponse updateProfile(
-            @PathVariable UUID userId,
-            @Valid @RequestBody PatientRequest request) {
+            @Valid @RequestBody PatientRequest request,
+            @AuthenticationPrincipal User requester) {
+
+        checkPatient(requester);
 
         return patientService.updateProfile(
-                userId,
+                requester.getId(),
                 request
         );
+    }
+
+    private void checkPatient(User requester) {
+
+        if (requester == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Please login first"
+            );
+        }
+
+        if (requester.getRole() !=
+                com.bloodlink.bloodlink_backend.Enum.Role.PATIENT) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only patients can access this endpoint"
+            );
+        }
     }
 }

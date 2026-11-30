@@ -1,13 +1,20 @@
+
 package com.bloodlink.bloodlink_backend.dto;
 
 import com.bloodlink.bloodlink_backend.Enum.Role;
+import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
+import com.bloodlink.bloodlink_backend.Enum.Gender;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+
 import lombok.Getter;
 import lombok.Setter;
+
+import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -34,4 +41,15 @@ public class RegisterRequest {
 
     @NotNull(message = "Role is required")
     private Role role;
+
+    // Required only when role is PATIENT
+    private BloodGroup bloodGroup;
+
+    private Gender gender;
+
+    private LocalDate dateOfBirth;
+
+    private String medicalCondition;
+
+    private Boolean emergencyContactAvailable;
 }

@@ -1,45 +1,49 @@
-import axios from 'axios'
+
+import axios from 'axios';
 
 const API_BASE_URL =
-    import.meta.env.VITE_API_URL || 'http://localhost:8080'
+    import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
-  }
-})
+  },
+});
 
-// Request interceptor to add JWT token
+// =========================
+// REQUEST INTERCEPTOR (JWT)
+// =========================
+
 api.interceptors.request.use(
     (config) => {
-      const token = localStorage.getItem('token')
+      const token = localStorage.getItem('token');
 
       if (token) {
-        config.headers.Authorization = `Bearer ${token}`
+        config.headers.Authorization = `Bearer ${token}`;
       }
 
-      return config
+      return config;
     },
-    (error) => {
-      return Promise.reject(error)
-    }
-)
+    (error) => Promise.reject(error)
+);
 
 // =========================
 // AUTH
 // =========================
 
 export const authService = {
-  register: (data) => api.post('/api/auth/register', data),
+  register: (data) =>
+      api.post('/api/auth/register', data),
 
-  login: (data) => api.post('/api/auth/login', data),
+  login: (data) =>
+      api.post('/api/auth/login', data),
 
   logout: () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-  }
-}
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  },
+};
 
 // =========================
 // BLOOD REQUEST
@@ -56,15 +60,14 @@ export const bloodRequestService = {
       api.get('/api/blood-request/pending'),
 
   cancelRequest: (id) =>
-      api.delete(`/api/blood-request/${id}`)
-}
+      api.delete(`/api/blood-request/${id}`),
+};
 
 // =========================
 // BLOOD ALLOCATION
 // =========================
 
 export const bloodAllocationService = {
-
   createAllocation: (donationId, data) =>
       api.post(`/blood-allocation/${donationId}`, data),
 
@@ -72,15 +75,14 @@ export const bloodAllocationService = {
       api.get('/blood-allocation'),
 
   getAllocation: (id) =>
-      api.get(`/blood-allocation/${id}`)
-}
+      api.get(`/blood-allocation/${id}`),
+};
 
 // =========================
 // DONOR
 // =========================
 
 export const donorService = {
-
   createProfile: (userId, data) =>
       api.post(`/api/donors/${userId}`, data),
 
@@ -88,31 +90,30 @@ export const donorService = {
       api.get(`/api/donors/${userId}`),
 
   updateProfile: (userId, data) =>
-      api.put(`/api/donors/${userId}`, data)
-}
+      api.put(`/api/donors/${userId}`, data),
+};
 
 // =========================
 // PATIENT
+// Matches PatientController /profile
 // =========================
 
 export const patientService = {
+  createProfile: (data) =>
+      api.post('/api/patient/profile', data),
 
-  createProfile: (userId, data) =>
-      api.post(`/api/patient/${userId}`, data),
+  getProfile: () =>
+      api.get('/api/patient/profile'),
 
-  getProfile: (userId) =>
-      api.get(`/api/patient/${userId}`),
-
-  updateProfile: (userId, data) =>
-      api.put(`/api/patient/${userId}`, data)
-}
+  updateProfile: (data) =>
+      api.put('/api/patient/profile', data),
+};
 
 // =========================
 // HOSPITAL
 // =========================
 
 export const hospitalService = {
-
   createProfile: (userId, data) =>
       api.post(`/api/hospital/${userId}`, data),
 
@@ -120,28 +121,29 @@ export const hospitalService = {
       api.get(`/api/hospital/${userId}`),
 
   updateProfile: (userId, data) =>
-      api.put(`/api/hospital/${userId}`, data)
-}
+      api.put(`/api/hospital/${userId}`, data),
+
+  getAllHospitals: () =>
+      api.get('/api/hospital/all'),
+};
 
 // =========================
 // MATCHING
 // =========================
 
 export const matchingService = {
-
   findEligibleDonors: (requestId) =>
       api.get(`/api/matching/eligible/${requestId}`),
 
   rankDonors: (requestId) =>
-      api.post(`/api/matching/rank/${requestId}`)
-}
+      api.post(`/api/matching/rank/${requestId}`),
+};
 
 // =========================
 // NOTIFICATION
 // =========================
 
 export const notificationService = {
-
   sendNotification: (donorMatchId) =>
       api.post(`/api/notifications/send/${donorMatchId}`),
 
@@ -158,15 +160,14 @@ export const notificationService = {
       api.put(`/api/notifications/${id}/accept`),
 
   rejectRequest: (id) =>
-      api.put(`/api/notifications/${id}/reject`)
-}
+      api.put(`/api/notifications/${id}/reject`),
+};
 
 // =========================
 // DONATION HISTORY
 // =========================
 
 export const donationHistoryService = {
-
   donate: (notificationId, data) =>
       api.post(`/donations/${notificationId}`, data),
 
@@ -174,7 +175,11 @@ export const donationHistoryService = {
       api.get('/donations'),
 
   getDonation: (id) =>
-      api.get(`/donations/${id}`)
-}
+      api.get(`/donations/${id}`),
+};
 
-export default api
+// =========================
+// DEFAULT EXPORT
+// =========================
+
+export default api;

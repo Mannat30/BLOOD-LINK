@@ -4,14 +4,15 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.UUID;
+
 @Getter
 @Setter
 @AllArgsConstructor
 public class HospitalResponse {
 
+    private UUID id;
     private String hospitalName;
-
     private String city;
-
     private Boolean verified;
 }

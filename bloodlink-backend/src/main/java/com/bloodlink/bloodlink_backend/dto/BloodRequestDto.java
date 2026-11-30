@@ -1,3 +1,4 @@
+
 package com.bloodlink.bloodlink_backend.dto;
 
 import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
@@ -7,6 +8,8 @@ import com.bloodlink.bloodlink_backend.Enum.RequestPriority;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,8 +20,9 @@ import java.util.UUID;
 @Setter
 public class BloodRequestDto {
 
-    @NotNull
-    private UUID patientId;
+    @NotBlank
+    @Size(max = 100)
+    private String patientName;
 
     @NotNull
     private UUID hospitalId;
@@ -26,7 +30,8 @@ public class BloodRequestDto {
     @NotNull
     private BloodGroup bloodGroup;
 
-    @Min(value = 1)
+    @NotNull
+    @Min(1)
     private Integer unitsRequired;
 
     @NotNull

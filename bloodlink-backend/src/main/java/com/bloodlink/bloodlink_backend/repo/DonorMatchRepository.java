@@ -9,5 +9,9 @@ import java.util.UUID;
 public interface DonorMatchRepository extends JpaRepository<DonorMatch, UUID> {
 
     List<DonorMatch> findByBloodRequestIdOrderByRankAsc(UUID bloodRequestId);
+    boolean existsByDonor_User_IdAndBloodRequest_Id(
+            UUID userId,
+            UUID bloodRequestId
+    );
 
 }

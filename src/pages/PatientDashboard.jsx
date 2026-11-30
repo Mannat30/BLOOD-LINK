@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react'
+
+import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { patientService, bloodRequestService } from '../services/apiService'
 
@@ -9,9 +10,7 @@ import {
   HiPlus,
   HiBell,
   HiArrowRight,
-  HiCalendar,
   HiShieldCheck,
-  HiExclamation,
   HiClipboardList,
   HiRefresh,
   HiOfficeBuilding
@@ -21,28 +20,92 @@ const PatientDashboard = ({ user }) => {
   const [patientProfile, setPatientProfile] = useState(null)
   const [bloodRequests, setBloodRequests] = useState([])
   const [loading, setLoading] = useState(true)
+  const [profileError, setProfileError] = useState(false)
+  const [requestError, setRequestError] = useState(false)
 
   const navigate = useNavigate()
 
+  // ==========================================
+  // GET LOGGED-IN USER
+  // ==========================================
+
+  let storedUser = {}
+
+  try {
+    storedUser = JSON.parse(localStorage.getItem('user') || '{}')
+  } catch (error) {
+    console.error('Unable to read logged-in user:', error)
+  }
+
+  const currentUser = user || storedUser
+
+  const userId =
+      currentUser?.userId ||
+      currentUser?.id ||
+      storedUser?.userId ||
+      storedUser?.id
+
+  const firstName =
+      currentUser?.name?.split(' ')[0] ||
+      storedUser?.name?.split(' ')[0] ||
+      'Patient'
+
+  // ==========================================
+  // FETCH DASHBOARD DATA
+  // ==========================================
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setProfileError(false)
+    setRequestError(false)
+
+    if (!userId) {
+      console.error('User ID not found. Please login again.')
+      setPatientProfile(null)
+      setBloodRequests([])
+      setProfileError(true)
+      setRequestError(true)
+      setLoading(false)
+      return
+    }
+
+    // Fetch patient profile independently
+    try {
+      const profileRes = await patientService.getProfile(userId)
+      setPatientProfile(profileRes.data)
+    } catch (error) {
+      console.error(
+          'Patient profile error:',
+          error.response?.data || error.message
+      )
+
+      setPatientProfile(null)
+      setProfileError(true)
+    }
+
+    // Fetch only the requests allowed by the backend
+    try {
+      const requestsRes = await bloodRequestService.getPendingRequests()
+
+      setBloodRequests(
+          Array.isArray(requestsRes.data) ? requestsRes.data : []
+      )
+    } catch (error) {
+      console.error(
+          'Blood requests error:',
+          error.response?.data || error.message
+      )
+
+      setBloodRequests([])
+      setRequestError(true)
+    }
+
+    setLoading(false)
+  }, [userId])
+
   useEffect(() => {
     fetchData()
-  }, [])
-
-  const fetchData = async () => {
-    try {
-      const [profileRes, requestsRes] = await Promise.all([
-        patientService.getProfile(user.id),
-        bloodRequestService.getPendingRequests()
-      ])
-
-      setPatientProfile(profileRes.data)
-      setBloodRequests(requestsRes.data)
-    } catch (error) {
-      console.error('Error fetching data:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
+  }, [fetchData])
 
   // ==========================================
   // HELPERS
@@ -117,34 +180,27 @@ const PatientDashboard = ({ user }) => {
   if (loading) {
     return (
         <div className="flex min-h-[70vh] items-center justify-center">
-
           <div className="text-center">
-
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50">
-
               <div className="h-7 w-7 animate-spin rounded-full border-2 border-red-200 border-t-red-600" />
-
             </div>
 
             <p className="mt-4 text-sm text-slate-500">
               Loading your patient dashboard...
             </p>
-
           </div>
-
         </div>
     )
   }
 
-  const firstName =
-      user?.name?.split(' ')[0] || 'Patient'
+  // ==========================================
+  // DASHBOARD UI
+  // ==========================================
 
   return (
       <div className="mx-auto max-w-7xl space-y-7">
 
-        {/* =================================================
-          HERO
-      ================================================= */}
+        {/* HERO */}
 
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-red-600 via-red-600 to-rose-700 p-6 text-white shadow-xl shadow-red-600/10 sm:p-8">
 
@@ -198,32 +254,49 @@ const PatientDashboard = ({ user }) => {
                 </button>
 
               </div>
-
             </div>
 
-
             <div className="hidden lg:flex">
-
               <div className="flex h-40 w-40 items-center justify-center rounded-full border border-white/10 bg-white/10 backdrop-blur">
-
                 <div className="flex h-28 w-28 items-center justify-center rounded-full bg-white/10">
-
                   <HiHeart className="text-7xl text-white" />
-
                 </div>
-
               </div>
-
             </div>
 
           </div>
-
         </section>
 
+        {/* PROFILE MISSING WARNING */}
 
-        {/* =================================================
-          STATS
-      ================================================= */}
+        {profileError && (
+            <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+
+                <div>
+                  <h3 className="font-bold text-amber-800">
+                    Complete your patient profile
+                  </h3>
+
+                  <p className="mt-1 text-sm text-amber-700">
+                    Your patient profile could not be loaded.
+                    Please create or complete your profile to submit blood requests.
+                  </p>
+                </div>
+
+                <button
+                    onClick={() => navigate('/patient-profile')}
+                    className="rounded-xl bg-amber-600 px-5 py-3 text-sm font-semibold text-white hover:bg-amber-700"
+                >
+                  Complete Profile
+                </button>
+
+              </div>
+            </section>
+        )}
+
+        {/* STATS */}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
@@ -232,17 +305,13 @@ const PatientDashboard = ({ user }) => {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
 
             <div className="flex items-start justify-between">
-
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50">
-
                 <HiHeart className="text-2xl text-red-600" />
-
               </div>
 
               <span className="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold text-red-600">
               BLOOD
             </span>
-
             </div>
 
             <p className="mt-5 text-sm text-slate-400">
@@ -255,15 +324,12 @@ const PatientDashboard = ({ user }) => {
 
           </div>
 
-
           {/* Medical Condition */}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
 
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50">
-
               <HiShieldCheck className="text-2xl text-blue-600" />
-
             </div>
 
             <p className="mt-5 text-sm text-slate-400">
@@ -276,15 +342,12 @@ const PatientDashboard = ({ user }) => {
 
           </div>
 
-
-          {/* Pending */}
+          {/* Pending Requests */}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
 
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50">
-
               <HiClock className="text-2xl text-amber-600" />
-
             </div>
 
             <p className="mt-5 text-sm text-slate-400">
@@ -297,38 +360,33 @@ const PatientDashboard = ({ user }) => {
 
           </div>
 
-
           {/* Profile */}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
 
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50">
-
               <HiUser className="text-2xl text-emerald-600" />
-
             </div>
 
             <p className="mt-5 text-sm text-slate-400">
               Profile
             </p>
 
-            <p className="mt-1 text-xl font-bold text-emerald-600">
-              Active
+            <p className={`mt-1 text-xl font-bold ${
+                patientProfile ? 'text-emerald-600' : 'text-amber-600'
+            }`}>
+              {patientProfile ? 'Complete' : 'Incomplete'}
             </p>
 
           </div>
 
         </div>
 
-
-        {/* =================================================
-          QUICK ACTIONS
-      ================================================= */}
+        {/* QUICK ACTIONS */}
 
         <section>
 
           <div className="mb-5">
-
             <p className="text-xs font-bold uppercase tracking-wider text-red-500">
               Shortcuts
             </p>
@@ -336,9 +394,7 @@ const PatientDashboard = ({ user }) => {
             <h2 className="mt-1 text-2xl font-bold text-slate-800">
               What would you like to do?
             </h2>
-
           </div>
-
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
@@ -346,11 +402,8 @@ const PatientDashboard = ({ user }) => {
                 to="/blood-request/create"
                 className="group rounded-2xl border border-red-100 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-red-200 hover:shadow-lg"
             >
-
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 transition group-hover:bg-red-600">
-
                 <HiPlus className="text-2xl text-red-600 group-hover:text-white" />
-
               </div>
 
               <h3 className="mt-5 font-bold text-slate-800">
@@ -362,19 +415,14 @@ const PatientDashboard = ({ user }) => {
               </p>
 
               <HiArrowRight className="mt-4 text-red-500 transition group-hover:translate-x-1" />
-
             </Link>
-
 
             <Link
                 to="/blood-requests"
                 className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
             >
-
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50">
-
                 <HiClipboardList className="text-2xl text-blue-600" />
-
               </div>
 
               <h3 className="mt-5 font-bold text-slate-800">
@@ -386,19 +434,14 @@ const PatientDashboard = ({ user }) => {
               </p>
 
               <HiArrowRight className="mt-4 text-blue-500 transition group-hover:translate-x-1" />
-
             </Link>
-
 
             <Link
                 to="/patient-profile"
                 className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
             >
-
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50">
-
                 <HiUser className="text-2xl text-violet-600" />
-
               </div>
 
               <h3 className="mt-5 font-bold text-slate-800">
@@ -410,19 +453,14 @@ const PatientDashboard = ({ user }) => {
               </p>
 
               <HiArrowRight className="mt-4 text-violet-500 transition group-hover:translate-x-1" />
-
             </Link>
-
 
             <Link
                 to="/notifications"
                 className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
             >
-
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50">
-
                 <HiBell className="text-2xl text-emerald-600" />
-
               </div>
 
               <h3 className="mt-5 font-bold text-slate-800">
@@ -434,24 +472,18 @@ const PatientDashboard = ({ user }) => {
               </p>
 
               <HiArrowRight className="mt-4 text-emerald-500 transition group-hover:translate-x-1" />
-
             </Link>
 
           </div>
-
         </section>
 
-
-        {/* =================================================
-          REQUESTS
-      ================================================= */}
+        {/* REQUESTS */}
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
           <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:px-6">
 
             <div>
-
               <p className="text-xs font-bold uppercase tracking-wider text-red-500">
                 BloodLink Activity
               </p>
@@ -459,7 +491,6 @@ const PatientDashboard = ({ user }) => {
               <h2 className="mt-1 text-xl font-bold text-slate-800">
                 Pending Blood Requests
               </h2>
-
             </div>
 
             <button
@@ -472,15 +503,30 @@ const PatientDashboard = ({ user }) => {
 
           </div>
 
+          {requestError ? (
 
-          {bloodRequests.length > 0 ? (
+              <div className="px-6 py-12 text-center">
+
+                <p className="font-semibold text-red-600">
+                  Unable to load your blood requests.
+                </p>
+
+                <button
+                    onClick={fetchData}
+                    className="mt-4 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+                >
+                  Try Again
+                </button>
+
+              </div>
+
+          ) : bloodRequests.length > 0 ? (
 
               <div className="overflow-x-auto">
 
                 <table className="w-full min-w-[700px]">
 
                   <thead className="bg-slate-50">
-
                   <tr>
 
                     <th className="px-6 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -504,7 +550,6 @@ const PatientDashboard = ({ user }) => {
                     </th>
 
                   </tr>
-
                   </thead>
 
                   <tbody>
@@ -517,45 +562,30 @@ const PatientDashboard = ({ user }) => {
                       >
 
                         <td className="px-6 py-4">
-
                           <p className="text-sm font-semibold text-slate-700">
                             #{request.requestId}
                           </p>
-
                         </td>
 
-
                         <td className="px-6 py-4">
-
                       <span className="inline-flex h-9 min-w-12 items-center justify-center rounded-lg bg-red-50 px-3 text-sm font-bold text-red-600">
-
                         {formatBloodGroup(request.bloodGroup)}
-
                       </span>
-
                         </td>
 
-
                         <td className="px-6 py-4">
-
                       <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getPriorityStyle(request.priority)}`}>
                         {formatText(request.priority)}
                       </span>
-
                         </td>
 
-
                         <td className="px-6 py-4">
-
                       <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStatusStyle(request.status)}`}>
                         {formatText(request.status)}
                       </span>
-
                         </td>
 
-
                         <td className="px-6 py-4 text-right">
-
                           <button
                               onClick={() =>
                                   navigate(`/blood-request/${request.requestId}`)
@@ -564,7 +594,6 @@ const PatientDashboard = ({ user }) => {
                           >
                             View →
                           </button>
-
                         </td>
 
                       </tr>
@@ -582,9 +611,7 @@ const PatientDashboard = ({ user }) => {
               <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
 
                 <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50">
-
                   <HiShieldCheck className="text-3xl text-emerald-500" />
-
                 </div>
 
                 <h3 className="mt-5 font-semibold text-slate-700">
@@ -608,23 +635,17 @@ const PatientDashboard = ({ user }) => {
 
         </section>
 
-
-        {/* =================================================
-          INFO
-      ================================================= */}
+        {/* INFO */}
 
         <div className="rounded-2xl border border-blue-100 bg-blue-50 p-5">
 
           <div className="flex gap-4">
 
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white">
-
               <HiOfficeBuilding className="text-xl text-blue-600" />
-
             </div>
 
             <div>
-
               <h3 className="text-sm font-bold text-blue-800">
                 BloodLink Support
               </h3>
@@ -633,11 +654,9 @@ const PatientDashboard = ({ user }) => {
                 If your blood requirement is urgent, make sure your
                 request has the correct priority and required time.
               </p>
-
             </div>
 
           </div>
-
         </div>
 
       </div>
@@ -645,3 +664,4 @@ const PatientDashboard = ({ user }) => {
 }
 
 export default PatientDashboard
+

@@ -14,5 +14,6 @@ public interface HospitalRepository extends JpaRepository<Hospital, UUID> {
 
     boolean existsByUser(User user);
 
+
     boolean existsByRegistrationNumber(String registrationNumber);
 }

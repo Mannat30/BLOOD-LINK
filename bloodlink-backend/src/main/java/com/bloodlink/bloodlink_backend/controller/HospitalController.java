@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -64,5 +65,9 @@ public class HospitalController {
                 userId,
                 request
         );
+    }
+    @GetMapping("/all")
+    public List<HospitalResponse> getAllHospitals() {
+        return hospitalService.getAllHospitals();
     }
 }

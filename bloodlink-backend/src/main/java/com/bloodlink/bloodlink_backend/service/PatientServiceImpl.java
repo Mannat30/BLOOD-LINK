@@ -1,3 +1,4 @@
+
 package com.bloodlink.bloodlink_backend.service;
 
 import com.bloodlink.bloodlink_backend.Enum.Role;
@@ -7,147 +8,203 @@ import com.bloodlink.bloodlink_backend.entity.Patient;
 import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.repo.PatientRepository;
 import com.bloodlink.bloodlink_backend.repo.Userrepo;
-import org.springframework.stereotype.Service;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Service
+@Transactional
 public class PatientServiceImpl implements PatientService {
 
     private final PatientRepository patientRepository;
     private final Userrepo userRepository;
 
-    public PatientServiceImpl(PatientRepository patientRepository,
-                              Userrepo userRepository) {
+    public PatientServiceImpl(
+            PatientRepository patientRepository,
+            Userrepo userRepository) {
+
         this.patientRepository = patientRepository;
         this.userRepository = userRepository;
     }
 
+    // ==========================================
+    // GET PATIENT PROFILE
+    // ==========================================
 
     @Override
+    @Transactional(readOnly = true)
     public PatientResponse getProfile(UUID userId) {
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "User not found"
+                        )
+                );
+
+        if (user.getRole() != Role.PATIENT) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only patients can access patient profiles"
+            );
+        }
 
         Patient patient = patientRepository.findByUser(user)
-                .orElseThrow(() -> new RuntimeException("Patient profile not found"));
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Patient profile not found. Please create your profile."
+                        )
+                );
 
-        return new PatientResponse(
-                user.getName(),
-                patient.getBloodGroup(),
-                patient.getMedicalCondition()
-        );
+        return mapToResponse(patient);
     }
+
+    // ==========================================
+    // CREATE PATIENT PROFILE
+    // ==========================================
+
     @Override
     public PatientResponse createProfile(
             UUID userId,
             PatientRequest request) {
 
-        // 1. Find user
         User user = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new RuntimeException("User not found")
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "User not found"
+                        )
                 );
 
-        // 2. Check role
         if (user.getRole() != Role.PATIENT) {
-            throw new RuntimeException(
-                    "Only patients can create patient profile"
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only patients can create patient profiles"
             );
         }
 
-        // 3. Check duplicate profile
         if (patientRepository.existsByUser(user)) {
-            throw new RuntimeException(
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
                     "Patient profile already exists"
             );
         }
 
-        // 4. Create patient
+        validatePatientRequest(request);
+
         Patient patient = new Patient();
 
         patient.setUser(user);
-
-        patient.setBloodGroup(
-                request.getBloodGroup()
+        patient.setBloodGroup(request.getBloodGroup());
+        patient.setGender(request.getGender());
+        patient.setDateOfBirth(request.getDateOfBirth());
+        patient.setMedicalCondition(request.getMedicalCondition());
+        patient.setEmergencyContactAvailable(
+                request.getEmergencyContactAvailable()
         );
 
-        patient.setGender(
-                request.getGender()
-        );
+        Patient savedPatient = patientRepository.save(patient);
 
-        patient.setDateOfBirth(
-                request.getDateOfBirth()
-        );
-
-        patient.setMedicalCondition(
-                request.getMedicalCondition()
-        );
-
-        // 5. Default value
-        patient.setEmergencyContactAvailable(false);
-
-        // 6. Save patient
-        patientRepository.save(patient);
-
-        // 7. Return response
-        return new PatientResponse(
-                user.getName(),
-                patient.getBloodGroup(),
-                patient.getMedicalCondition()
-        );
+        return mapToResponse(savedPatient);
     }
+
+    // ==========================================
+    // UPDATE PATIENT PROFILE
+    // ==========================================
+
     @Override
     public PatientResponse updateProfile(
             UUID userId,
             PatientRequest request) {
 
-        // 1. Find user
         User user = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new RuntimeException("User not found")
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "User not found"
+                        )
                 );
 
-        // 2. Check role
         if (user.getRole() != Role.PATIENT) {
-            throw new RuntimeException(
-                    "Only patients can update patient profile"
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only patients can update patient profiles"
             );
         }
 
-        // 3. Find patient profile
         Patient patient = patientRepository.findByUser(user)
                 .orElseThrow(() ->
-                        new RuntimeException("Patient profile not found")
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Patient profile not found"
+                        )
                 );
 
-        // 4. Update profile fields
-        patient.setBloodGroup(
-                request.getBloodGroup()
+        validatePatientRequest(request);
+
+        patient.setBloodGroup(request.getBloodGroup());
+        patient.setGender(request.getGender());
+        patient.setDateOfBirth(request.getDateOfBirth());
+        patient.setMedicalCondition(request.getMedicalCondition());
+        patient.setEmergencyContactAvailable(
+                request.getEmergencyContactAvailable()
         );
 
-        patient.setGender(
-                request.getGender()
-        );
+        Patient updatedPatient = patientRepository.save(patient);
 
-        patient.setDateOfBirth(
-                request.getDateOfBirth()
-        );
+        return mapToResponse(updatedPatient);
+    }
 
-        patient.setMedicalCondition(
-                request.getMedicalCondition()
-        );
+    // ==========================================
+    // VALIDATION
+    // ==========================================
 
-        // 5. Keep emergency contact value non-null
-        patient.setEmergencyContactAvailable(false);
+    private void validatePatientRequest(PatientRequest request) {
 
-        // 6. Save
-        patientRepository.save(patient);
+        if (request == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Patient details are required"
+            );
+        }
 
-        // 7. Return response
+        if (request.getBloodGroup() == null ||
+                request.getGender() == null ||
+                request.getDateOfBirth() == null ||
+                request.getMedicalCondition() == null ||
+                request.getMedicalCondition().isBlank() ||
+                request.getEmergencyContactAvailable() == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "All patient profile fields are required"
+            );
+        }
+
+        if (request.getDateOfBirth().isAfter(LocalDate.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Date of birth cannot be in the future"
+            );
+        }
+    }
+
+    // ==========================================
+    // ENTITY TO RESPONSE MAPPING
+    // ==========================================
+
+    private PatientResponse mapToResponse(Patient patient) {
+
         return new PatientResponse(
-                user.getName(),
+                patient.getId(),
+                patient.getUser().getName(),
                 patient.getBloodGroup(),
                 patient.getMedicalCondition()
         );

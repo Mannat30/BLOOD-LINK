@@ -24,6 +24,11 @@ public class Notification {
     @JoinColumn(name = "donor_match_id", nullable = false)
     private DonorMatch donorMatch;
 
+    // The user who should receive this notification
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recipient_user_id", nullable = false)
+    private User recipientUser;
+
     @Column(nullable = false)
     private String title;
 

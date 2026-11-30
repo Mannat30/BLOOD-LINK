@@ -1,9 +1,11 @@
+
 package com.bloodlink.bloodlink_backend.entity;
+
 import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
 import com.bloodlink.bloodlink_backend.Enum.EmergencyType;
 import com.bloodlink.bloodlink_backend.Enum.RequestPriority;
 import com.bloodlink.bloodlink_backend.Enum.RequestStatus;
-import com.bloodlink.bloodlink_backend.entity.User;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -24,9 +26,19 @@ public class BloodRequest {
     @UuidGenerator
     private UUID id;
 
-    @ManyToOne
-    @JoinColumn(name = "patient_id", nullable = false)
+    // Person who submits the request
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "requester_id", nullable = false)
+    private User requester;
+
+    // Existing patient profile, optional for Donors
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "patient_id", nullable = true)
     private Patient patient;
+
+    // Name of the person who needs blood
+    @Column(nullable = false)
+    private String patientName;
 
     @ManyToOne
     @JoinColumn(name = "hospital_id", nullable = false)
@@ -51,11 +63,10 @@ public class BloodRequest {
     @Column(nullable = false)
     private String reason;
 
-    @Column(nullable =false)
+    @Column(nullable = false)
     private LocalDateTime requiredBefore;
 
     private Integer fulfilledUnits;
-
     private Integer remainingUnits;
 
     @CreationTimestamp

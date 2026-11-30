@@ -9,6 +9,7 @@ import com.bloodlink.bloodlink_backend.repo.HospitalRepository;
 import com.bloodlink.bloodlink_backend.repo.Userrepo;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -59,6 +60,7 @@ public class HospitalServiceImp implements HospitalService {
         hospitalRepository.save(hospital);
 
         return new HospitalResponse(
+                hospital.getId(),
                 hospital.getHospitalName(),
                 hospital.getCity(),
                 hospital.getVerified()
@@ -75,6 +77,7 @@ public class HospitalServiceImp implements HospitalService {
                 .orElseThrow(() -> new RuntimeException("Hospital not found"));
 
         return new HospitalResponse(
+                hospital.getId(),
                 hospital.getHospitalName(),
                 hospital.getCity(),
                 hospital.getVerified()
@@ -103,9 +106,22 @@ public class HospitalServiceImp implements HospitalService {
         hospitalRepository.save(hospital);
 
         return new HospitalResponse(
+                hospital.getId(),
                 hospital.getHospitalName(),
                 hospital.getCity(),
                 hospital.getVerified()
         );
+    }@Override
+    public List<HospitalResponse> getAllHospitals() {
+
+        return hospitalRepository.findAll()
+                .stream()
+                .map(hospital -> new HospitalResponse(
+                        hospital.getId(),
+                        hospital.getHospitalName(),
+                        hospital.getCity(),
+                        hospital.getVerified()
+                ))
+                .toList();
     }
 }

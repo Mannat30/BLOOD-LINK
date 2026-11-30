@@ -2,9 +2,14 @@ package com.bloodlink.bloodlink_backend.controller;
 
 import com.bloodlink.bloodlink_backend.entity.DonorMatch;
 import com.bloodlink.bloodlink_backend.entity.Notification;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.repo.DonorMatchRepository;
 import com.bloodlink.bloodlink_backend.service.NotificationService;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,81 +24,53 @@ public class NotificationController {
     public NotificationController(
             NotificationService notificationService,
             DonorMatchRepository donorMatchRepository) {
-
         this.notificationService = notificationService;
         this.donorMatchRepository = donorMatchRepository;
     }
-
-    // =========================
-    // SEND NOTIFICATION
-    // =========================
 
     @PostMapping("/send/{donorMatchId}")
     public Notification sendNotification(
             @PathVariable UUID donorMatchId) {
 
-        DonorMatch donorMatch =
-                donorMatchRepository.findById(donorMatchId)
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Donor Match Not Found"
-                                )
-                        );
+        DonorMatch donorMatch = donorMatchRepository.findById(donorMatchId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Donor match not found"
+                ));
 
         return notificationService.sendNotification(donorMatch);
     }
 
-    // =========================
-    // GET ALL NOTIFICATIONS
-    // =========================
-
     @GetMapping
-    public List<Notification> getAllNotifications() {
-
-        return notificationService.getAllNotifications();
+    public List<Notification> getAllNotifications(
+            @AuthenticationPrincipal User requester) {
+        return notificationService.getAllNotifications(requester);
     }
-
-    // =========================
-    // GET NOTIFICATION BY ID
-    // =========================
 
     @GetMapping("/{id}")
     public Notification getNotification(
-            @PathVariable UUID id) {
-
-        return notificationService.getNotificationById(id);
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User requester) {
+        return notificationService.getNotificationById(id, requester);
     }
-
-    // =========================
-    // MARK AS READ
-    // =========================
 
     @PutMapping("/{id}/read")
     public Notification markAsRead(
-            @PathVariable UUID id) {
-
-        return notificationService.markAsRead(id);
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User requester) {
+        return notificationService.markAsRead(id, requester);
     }
-
-    // =========================
-    // ACCEPT REQUEST
-    // =========================
 
     @PutMapping("/{id}/accept")
     public Notification acceptRequest(
-            @PathVariable UUID id) {
-
-        return notificationService.acceptRequest(id);
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User requester) {
+        return notificationService.acceptRequest(id, requester);
     }
-
-    // =========================
-    // REJECT REQUEST
-    // =========================
 
     @PutMapping("/{id}/reject")
     public Notification rejectRequest(
-            @PathVariable UUID id) {
-
-        return notificationService.rejectRequest(id);
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User requester) {
+        return notificationService.rejectRequest(id, requester);
     }
 }
