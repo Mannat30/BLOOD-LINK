@@ -1,11 +1,11 @@
+
 package com.bloodlink.bloodlink_backend.controller;
 
 import com.bloodlink.bloodlink_backend.entity.DonorMatch;
 import com.bloodlink.bloodlink_backend.entity.Notification;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.repo.DonorMatchRepository;
 import com.bloodlink.bloodlink_backend.service.NotificationService;
-
-import jakarta.servlet.ServletException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,16 +15,18 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.core.MethodParameter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,6 +46,9 @@ class NotificationControllerTest {
     @Mock
     private DonorMatchRepository donorMatchRepository;
 
+    @Mock
+    private User requester;
+
     @InjectMocks
     private NotificationController notificationController;
 
@@ -61,13 +66,36 @@ class NotificationControllerTest {
     @BeforeEach
     void setUp() {
 
-        mockMvc = MockMvcBuilders
-                .standaloneSetup(notificationController)
-                .build();
-
         donorMatchId = UUID.randomUUID();
 
         notificationId = UUID.randomUUID();
+
+        HandlerMethodArgumentResolver userResolver =
+                new HandlerMethodArgumentResolver() {
+
+                    @Override
+                    public boolean supportsParameter(
+                            MethodParameter parameter) {
+
+                        return parameter.getParameterType()
+                                .equals(User.class);
+                    }
+
+                    @Override
+                    public Object resolveArgument(
+                            MethodParameter parameter,
+                            ModelAndViewContainer mavContainer,
+                            NativeWebRequest webRequest,
+                            WebDataBinderFactory binderFactory) {
+
+                        return requester;
+                    }
+                };
+
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(notificationController)
+                .setCustomArgumentResolvers(userResolver)
+                .build();
     }
 
 
@@ -77,31 +105,17 @@ class NotificationControllerTest {
     // =====================================================
 
     @Test
-    void shouldSendNotification()
-            throws Exception {
+    void shouldSendNotification() throws Exception {
 
-        DonorMatch donorMatch =
-                mock(DonorMatch.class);
+        DonorMatch donorMatch = mock(DonorMatch.class);
 
-        Notification notification =
-                mock(Notification.class);
+        Notification notification = mock(Notification.class);
 
+        when(donorMatchRepository.findById(donorMatchId))
+                .thenReturn(Optional.of(donorMatch));
 
-        when(
-                donorMatchRepository.findById(
-                        donorMatchId
-                )
-        ).thenReturn(
-                Optional.of(donorMatch)
-        );
-
-
-        when(
-                notificationService.sendNotification(
-                        donorMatch
-                )
-        ).thenReturn(notification);
-
+        when(notificationService.sendNotification(donorMatch))
+                .thenReturn(notification);
 
         mockMvc.perform(
                         post(
@@ -109,21 +123,13 @@ class NotificationControllerTest {
                                 donorMatchId
                         )
                 )
-                .andExpect(
-                        status().isOk()
-                );
+                .andExpect(status().isOk());
 
+        verify(donorMatchRepository, times(1))
+                .findById(donorMatchId);
 
-        verify(
-                donorMatchRepository,
-                times(1)
-        ).findById(donorMatchId);
-
-
-        verify(
-                notificationService,
-                times(1)
-        ).sendNotification(donorMatch);
+        verify(notificationService, times(1))
+                .sendNotification(donorMatch);
     }
 
 
@@ -133,42 +139,23 @@ class NotificationControllerTest {
     // =====================================================
 
     @Test
-    void shouldGetAllNotifications()
-            throws Exception {
+    void shouldGetAllNotifications() throws Exception {
 
-        Notification notification1 =
-                mock(Notification.class);
+        Notification notification1 = mock(Notification.class);
 
-        Notification notification2 =
-                mock(Notification.class);
+        Notification notification2 = mock(Notification.class);
 
-
-        when(
-                notificationService.getAllNotifications()
-        ).thenReturn(
-                List.of(
-                        notification1,
-                        notification2
-                )
-        );
-
+        when(notificationService.getAllNotifications(requester))
+                .thenReturn(List.of(notification1, notification2));
 
         mockMvc.perform(
                         get("/api/notifications")
                 )
-                .andExpect(
-                        status().isOk()
-                )
-                .andExpect(
-                        jsonPath("$.length()")
-                                .value(2)
-                );
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
 
-
-        verify(
-                notificationService,
-                times(1)
-        ).getAllNotifications();
+        verify(notificationService, times(1))
+                .getAllNotifications(requester);
     }
 
 
@@ -178,32 +165,19 @@ class NotificationControllerTest {
     // =====================================================
 
     @Test
-    void shouldReturnEmptyNotificationList()
-            throws Exception {
+    void shouldReturnEmptyNotificationList() throws Exception {
 
-        when(
-                notificationService.getAllNotifications()
-        ).thenReturn(
-                List.of()
-        );
-
+        when(notificationService.getAllNotifications(requester))
+                .thenReturn(List.of());
 
         mockMvc.perform(
                         get("/api/notifications")
                 )
-                .andExpect(
-                        status().isOk()
-                )
-                .andExpect(
-                        jsonPath("$.length()")
-                                .value(0)
-                );
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
 
-
-        verify(
-                notificationService,
-                times(1)
-        ).getAllNotifications();
+        verify(notificationService, times(1))
+                .getAllNotifications(requester);
     }
 
 
@@ -213,19 +187,16 @@ class NotificationControllerTest {
     // =====================================================
 
     @Test
-    void shouldGetNotificationById()
-            throws Exception {
+    void shouldGetNotificationById() throws Exception {
 
-        Notification notification =
-                mock(Notification.class);
-
+        Notification notification = mock(Notification.class);
 
         when(
                 notificationService.getNotificationById(
-                        notificationId
+                        notificationId,
+                        requester
                 )
         ).thenReturn(notification);
-
 
         mockMvc.perform(
                         get(
@@ -233,15 +204,10 @@ class NotificationControllerTest {
                                 notificationId
                         )
                 )
-                .andExpect(
-                        status().isOk()
-                );
+                .andExpect(status().isOk());
 
-
-        verify(
-                notificationService,
-                times(1)
-        ).getNotificationById(notificationId);
+        verify(notificationService, times(1))
+                .getNotificationById(notificationId, requester);
     }
 
 
@@ -251,19 +217,16 @@ class NotificationControllerTest {
     // =====================================================
 
     @Test
-    void shouldMarkNotificationAsRead()
-            throws Exception {
+    void shouldMarkNotificationAsRead() throws Exception {
 
-        Notification notification =
-                mock(Notification.class);
-
+        Notification notification = mock(Notification.class);
 
         when(
                 notificationService.markAsRead(
-                        notificationId
+                        notificationId,
+                        requester
                 )
         ).thenReturn(notification);
-
 
         mockMvc.perform(
                         put(
@@ -271,15 +234,10 @@ class NotificationControllerTest {
                                 notificationId
                         )
                 )
-                .andExpect(
-                        status().isOk()
-                );
+                .andExpect(status().isOk());
 
-
-        verify(
-                notificationService,
-                times(1)
-        ).markAsRead(notificationId);
+        verify(notificationService, times(1))
+                .markAsRead(notificationId, requester);
     }
 
 
@@ -289,19 +247,16 @@ class NotificationControllerTest {
     // =====================================================
 
     @Test
-    void shouldAcceptRequest()
-            throws Exception {
+    void shouldAcceptRequest() throws Exception {
 
-        Notification notification =
-                mock(Notification.class);
-
+        Notification notification = mock(Notification.class);
 
         when(
                 notificationService.acceptRequest(
-                        notificationId
+                        notificationId,
+                        requester
                 )
         ).thenReturn(notification);
-
 
         mockMvc.perform(
                         put(
@@ -309,15 +264,10 @@ class NotificationControllerTest {
                                 notificationId
                         )
                 )
-                .andExpect(
-                        status().isOk()
-                );
+                .andExpect(status().isOk());
 
-
-        verify(
-                notificationService,
-                times(1)
-        ).acceptRequest(notificationId);
+        verify(notificationService, times(1))
+                .acceptRequest(notificationId, requester);
     }
 
 
@@ -327,19 +277,16 @@ class NotificationControllerTest {
     // =====================================================
 
     @Test
-    void shouldRejectRequest()
-            throws Exception {
+    void shouldRejectRequest() throws Exception {
 
-        Notification notification =
-                mock(Notification.class);
-
+        Notification notification = mock(Notification.class);
 
         when(
                 notificationService.rejectRequest(
-                        notificationId
+                        notificationId,
+                        requester
                 )
         ).thenReturn(notification);
-
 
         mockMvc.perform(
                         put(
@@ -347,15 +294,10 @@ class NotificationControllerTest {
                                 notificationId
                         )
                 )
-                .andExpect(
-                        status().isOk()
-                );
+                .andExpect(status().isOk());
 
-
-        verify(
-                notificationService,
-                times(1)
-        ).rejectRequest(notificationId);
+        verify(notificationService, times(1))
+                .rejectRequest(notificationId, requester);
     }
 
 
@@ -365,51 +307,23 @@ class NotificationControllerTest {
     // =====================================================
 
     @Test
-    void shouldRejectWhenDonorMatchNotFound() {
+    void shouldRejectWhenDonorMatchNotFound() throws Exception {
 
-        when(
-                donorMatchRepository.findById(
-                        donorMatchId
-                )
-        ).thenReturn(
-                Optional.empty()
-        );
+        when(donorMatchRepository.findById(donorMatchId))
+                .thenReturn(Optional.empty());
 
-
-        ServletException exception =
-                assertThrows(
-                        ServletException.class,
-                        () -> mockMvc.perform(
-                                post(
-                                        "/api/notifications/send/{donorMatchId}",
-                                        donorMatchId
-                                )
+        mockMvc.perform(
+                        post(
+                                "/api/notifications/send/{donorMatchId}",
+                                donorMatchId
                         )
-                );
+                )
+                .andExpect(status().isNotFound());
 
+        verify(donorMatchRepository, times(1))
+                .findById(donorMatchId);
 
-        // Check actual cause
-        assert exception.getCause()
-                instanceof RuntimeException;
-
-
-        // Check exception message
-        assert exception.getCause()
-                .getMessage()
-                .equals("Donor Match Not Found");
-
-
-        verify(
-                donorMatchRepository,
-                times(1)
-        ).findById(donorMatchId);
-
-
-        verify(
-                notificationService,
-                never()
-        ).sendNotification(
-                any(DonorMatch.class)
-        );
+        verify(notificationService, never())
+                .sendNotification(any(DonorMatch.class));
     }
 }

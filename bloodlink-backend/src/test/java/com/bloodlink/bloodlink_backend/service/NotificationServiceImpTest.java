@@ -1,12 +1,16 @@
+
 package com.bloodlink.bloodlink_backend.service;
 
 import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
 import com.bloodlink.bloodlink_backend.Enum.NotificationStatus;
 import com.bloodlink.bloodlink_backend.Enum.RequestPriority;
+import com.bloodlink.bloodlink_backend.Enum.Role;
 import com.bloodlink.bloodlink_backend.entity.BloodRequest;
+import com.bloodlink.bloodlink_backend.entity.Donor;
 import com.bloodlink.bloodlink_backend.entity.DonorMatch;
 import com.bloodlink.bloodlink_backend.entity.Hospital;
 import com.bloodlink.bloodlink_backend.entity.Notification;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.repo.DonorMatchRepository;
 import com.bloodlink.bloodlink_backend.repo.NotificationRepository;
 
@@ -18,6 +22,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,7 +32,6 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-
 
 @ExtendWith(MockitoExtension.class)
 class NotificationServiceImplTest {
@@ -44,647 +50,346 @@ class NotificationServiceImplTest {
     private Hospital hospital;
     private Notification notification;
 
+    private User donorUser;
+    private UUID donorUserId;
     private UUID notificationId;
-
-
-    // =====================================================
-    // SETUP
-    // =====================================================
 
     @BeforeEach
     void setUp() {
 
         notificationId = UUID.randomUUID();
+        donorUserId = UUID.randomUUID();
 
+        // Authenticated donor
+        donorUser = mock(User.class);
 
-        // =========================
-        // HOSPITAL
-        // =========================
+        lenient().when(donorUser.getId()).thenReturn(donorUserId);
+        lenient().when(donorUser.getRole()).thenReturn(Role.DONOR);
 
+        // Hospital
         hospital = new Hospital();
+        hospital.setHospitalName("City Hospital");
 
-        hospital.setHospitalName(
-                "City Hospital"
-        );
-
-
-        // =========================
-        // BLOOD REQUEST
-        // =========================
-
+        // Blood request
         bloodRequest = new BloodRequest();
 
-        bloodRequest.setBloodGroup(
-                BloodGroup.A_POSITIVE
-        );
+        bloodRequest.setBloodGroup(BloodGroup.A_POSITIVE);
+        bloodRequest.setHospital(hospital);
+        bloodRequest.setUnitsRequired(2);
+        bloodRequest.setPriority(RequestPriority.HIGH);
 
-        bloodRequest.setHospital(
-                hospital
-        );
+        // Donor
+        Donor donor = mock(Donor.class);
+        lenient().when(donor.getUser()).thenReturn(donorUser);
 
-        bloodRequest.setUnitsRequired(
-                2
-        );
-
-        bloodRequest.setPriority(
-                RequestPriority.HIGH
-        );
-
-
-        // =========================
-        // DONOR MATCH
-        // =========================
-
+        // Donor match
         donorMatch = new DonorMatch();
 
-        donorMatch.setBloodRequest(
-                bloodRequest
-        );
+        donorMatch.setBloodRequest(bloodRequest);
+        donorMatch.setDonor(donor);
+        donorMatch.setNotificationSent(false);
+        donorMatch.setAccepted(false);
 
-        donorMatch.setNotificationSent(
-                false
-        );
-
-        donorMatch.setAccepted(
-                false
-        );
-
-
-        // =========================
-        // NOTIFICATION
-        // =========================
-
+        // Notification
         notification = new Notification();
 
-        notification.setDonorMatch(
-                donorMatch
-        );
-
-        notification.setTitle(
-                "Blood Donation Request"
-        );
-
-        notification.setStatus(
-                NotificationStatus.SENT
-        );
+        notification.setDonorMatch(donorMatch);
+        notification.setTitle("Blood Donation Request");
+        notification.setStatus(NotificationStatus.SENT);
     }
 
-
-    // =====================================================
-    // TEST 1
-    // SEND NOTIFICATION
-    // =====================================================
+    // TEST 1: SEND NOTIFICATION
 
     @Test
     void shouldSendNotification() {
 
-        when(
-                notificationRepository.save(
-                        any(Notification.class)
-                )
-        ).thenAnswer(invocation ->
-                invocation.getArgument(0)
-        );
+        when(notificationRepository.save(any(Notification.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-
-        when(
-                donorMatchRepository.save(
-                        any(DonorMatch.class)
-                )
-        ).thenAnswer(invocation ->
-                invocation.getArgument(0)
-        );
-
+        when(donorMatchRepository.save(any(DonorMatch.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         Notification result =
-                notificationService.sendNotification(
-                        donorMatch
-                );
-
+                notificationService.sendNotification(donorMatch);
 
         assertNotNull(result);
 
+        assertEquals("Blood Donation Request", result.getTitle());
 
-        assertEquals(
-                "Blood Donation Request",
-                result.getTitle()
-        );
+        assertEquals(NotificationStatus.SENT, result.getStatus());
 
+        assertNotNull(result.getMessage());
 
-        assertEquals(
-                NotificationStatus.SENT,
-                result.getStatus()
-        );
+        assertTrue(result.getMessage().contains("A_POSITIVE"));
 
+        assertTrue(result.getMessage().contains("City Hospital"));
 
-        assertNotNull(
-                result.getMessage()
-        );
+        assertTrue(result.getMessage().contains("2"));
 
+        assertTrue(donorMatch.getNotificationSent());
 
-        assertTrue(
-                result.getMessage()
-                        .contains("A_POSITIVE")
-        );
+        verify(notificationRepository, times(1))
+                .save(any(Notification.class));
 
-
-        assertTrue(
-                result.getMessage()
-                        .contains("City Hospital")
-        );
-
-
-        assertTrue(
-                result.getMessage()
-                        .contains("2")
-        );
-
-
-        assertTrue(
-                donorMatch.getNotificationSent()
-        );
-
-
-        verify(
-                notificationRepository,
-                times(1)
-        ).save(any(Notification.class));
-
-
-        verify(
-                donorMatchRepository,
-                times(1)
-        ).save(donorMatch);
+        verify(donorMatchRepository, times(1))
+                .save(donorMatch);
     }
 
-
-    // =====================================================
-    // TEST 2
-    // GET ALL NOTIFICATIONS
-    // =====================================================
+    // TEST 2: GET ALL NOTIFICATIONS
 
     @Test
     void shouldGetAllNotifications() {
 
-        Notification notification1 =
-                new Notification();
+        Notification notification1 = new Notification();
+        Notification notification2 = new Notification();
 
-        Notification notification2 =
-                new Notification();
-
-
-        when(
-                notificationRepository.findAll()
-        ).thenReturn(
-                List.of(
-                        notification1,
-                        notification2
-                )
-        );
-
+        when(notificationRepository
+                .findByRecipientUser_IdOrderByCreatedAtDesc(donorUserId))
+                .thenReturn(List.of(notification1, notification2));
 
         List<Notification> result =
-                notificationService.getAllNotifications();
-
+                notificationService.getAllNotifications(donorUser);
 
         assertNotNull(result);
 
+        assertEquals(2, result.size());
 
-        assertEquals(
-                2,
-                result.size()
-        );
-
-
-        verify(
-                notificationRepository,
-                times(1)
-        ).findAll();
+        verify(notificationRepository, times(1))
+                .findByRecipientUser_IdOrderByCreatedAtDesc(donorUserId);
     }
 
-
-    // =====================================================
-    // TEST 3
-    // GET NOTIFICATION BY ID
-    // =====================================================
+    // TEST 3: GET NOTIFICATION BY ID
 
     @Test
     void shouldGetNotificationById() {
 
-        when(
-                notificationRepository.findById(
-                        notificationId
-                )
-        ).thenReturn(
-                Optional.of(notification)
-        );
-
+        when(notificationRepository
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId))
+                .thenReturn(Optional.of(notification));
 
         Notification result =
                 notificationService.getNotificationById(
-                        notificationId
+                        notificationId,
+                        donorUser
                 );
-
 
         assertNotNull(result);
 
+        assertSame(notification, result);
 
-        assertSame(
-                notification,
-                result
-        );
-
-
-        verify(
-                notificationRepository,
-                times(1)
-        ).findById(notificationId);
+        verify(notificationRepository, times(1))
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId);
     }
 
-
-    // =====================================================
-    // TEST 4
-    // NOTIFICATION NOT FOUND
-    // =====================================================
+    // TEST 4: NOTIFICATION NOT FOUND
 
     @Test
     void shouldRejectWhenNotificationDoesNotExist() {
 
-        when(
-                notificationRepository.findById(
-                        notificationId
-                )
-        ).thenReturn(
-                Optional.empty()
-        );
+        when(notificationRepository
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId))
+                .thenReturn(Optional.empty());
 
-
-        RuntimeException exception =
+        ResponseStatusException exception =
                 assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                notificationService
-                                        .getNotificationById(
-                                                notificationId
-                                        )
+                        ResponseStatusException.class,
+                        () -> notificationService.getNotificationById(
+                                notificationId,
+                                donorUser
+                        )
                 );
 
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
 
-        assertEquals(
-                "Notification Not Found",
-                exception.getMessage()
-        );
+        assertEquals("Notification not found", exception.getReason());
     }
 
-
-    // =====================================================
-    // TEST 5
-    // MARK AS READ
-    // =====================================================
+    // TEST 5: MARK AS READ
 
     @Test
     void shouldMarkNotificationAsRead() {
 
-        notification.setStatus(
-                NotificationStatus.SENT
-        );
+        notification.setStatus(NotificationStatus.SENT);
 
+        when(notificationRepository
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId))
+                .thenReturn(Optional.of(notification));
 
-        when(
-                notificationRepository.findById(
-                        notificationId
-                )
-        ).thenReturn(
-                Optional.of(notification)
-        );
-
-
-        when(
-                notificationRepository.save(
-                        any(Notification.class)
-                )
-        ).thenAnswer(invocation ->
-                invocation.getArgument(0)
-        );
-
+        when(notificationRepository.save(any(Notification.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         Notification result =
                 notificationService.markAsRead(
-                        notificationId
+                        notificationId,
+                        donorUser
                 );
-
 
         assertNotNull(result);
 
+        assertEquals(NotificationStatus.READ, result.getStatus());
 
-        assertEquals(
-                NotificationStatus.READ,
-                result.getStatus()
-        );
+        assertNotNull(result.getReadAt());
 
+        verify(notificationRepository, times(1))
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId);
 
-        assertNotNull(
-                result.getReadAt()
-        );
-
-
-        verify(
-                notificationRepository,
-                times(1)
-        ).findById(notificationId);
-
-
-        verify(
-                notificationRepository,
-                times(1)
-        ).save(notification);
+        verify(notificationRepository, times(1))
+                .save(notification);
     }
 
-
-    // =====================================================
-    // TEST 6
-    // ACCEPT REQUEST
-    // =====================================================
+    // TEST 6: ACCEPT REQUEST
 
     @Test
     void shouldAcceptRequest() {
 
-        notification.setStatus(
-                NotificationStatus.SENT
-        );
-
+        notification.setStatus(NotificationStatus.SENT);
         donorMatch.setAccepted(false);
 
+        when(notificationRepository
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId))
+                .thenReturn(Optional.of(notification));
 
-        when(
-                notificationRepository.findById(
-                        notificationId
-                )
-        ).thenReturn(
-                Optional.of(notification)
-        );
+        when(donorMatchRepository.save(any(DonorMatch.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-
-        when(
-                donorMatchRepository.save(
-                        any(DonorMatch.class)
-                )
-        ).thenAnswer(invocation ->
-                invocation.getArgument(0)
-        );
-
-
-        when(
-                notificationRepository.save(
-                        any(Notification.class)
-                )
-        ).thenAnswer(invocation ->
-                invocation.getArgument(0)
-        );
-
+        when(notificationRepository.save(any(Notification.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         Notification result =
                 notificationService.acceptRequest(
-                        notificationId
+                        notificationId,
+                        donorUser
                 );
-
 
         assertNotNull(result);
 
+        assertEquals(NotificationStatus.ACCEPTED, result.getStatus());
 
-        assertEquals(
-                NotificationStatus.ACCEPTED,
-                result.getStatus()
-        );
+        assertTrue(donorMatch.getAccepted());
 
+        assertNotNull(donorMatch.getRespondedAt());
 
-        assertTrue(
-                donorMatch.getAccepted()
-        );
+        verify(donorMatchRepository, times(1))
+                .save(donorMatch);
 
-
-        assertNotNull(
-                donorMatch.getRespondedAt()
-        );
-
-
-        verify(
-                donorMatchRepository,
-                times(1)
-        ).save(donorMatch);
-
-
-        verify(
-                notificationRepository,
-                times(1)
-        ).save(notification);
+        verify(notificationRepository, times(1))
+                .save(notification);
     }
 
-
-    // =====================================================
-    // TEST 7
-    // ACCEPT REQUEST - NOT FOUND
-    // =====================================================
+    // TEST 7: ACCEPT REQUEST - NOT FOUND
 
     @Test
     void shouldRejectAcceptWhenNotificationDoesNotExist() {
 
-        when(
-                notificationRepository.findById(
-                        notificationId
-                )
-        ).thenReturn(
-                Optional.empty()
-        );
+        when(notificationRepository
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId))
+                .thenReturn(Optional.empty());
 
-
-        RuntimeException exception =
+        ResponseStatusException exception =
                 assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                notificationService
-                                        .acceptRequest(
-                                                notificationId
-                                        )
+                        ResponseStatusException.class,
+                        () -> notificationService.acceptRequest(
+                                notificationId,
+                                donorUser
+                        )
                 );
 
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
 
-        assertEquals(
-                "Notification Not Found",
-                exception.getMessage()
-        );
+        assertEquals("Notification not found", exception.getReason());
 
+        verify(donorMatchRepository, never())
+                .save(any(DonorMatch.class));
 
-        verify(
-                donorMatchRepository,
-                never()
-        ).save(any(DonorMatch.class));
-
-
-        verify(
-                notificationRepository,
-                never()
-        ).save(any(Notification.class));
+        verify(notificationRepository, never())
+                .save(any(Notification.class));
     }
 
-
-    // =====================================================
-    // TEST 8
-    // REJECT REQUEST
-    // =====================================================
+    // TEST 8: REJECT REQUEST
 
     @Test
     void shouldRejectRequest() {
 
-        notification.setStatus(
-                NotificationStatus.SENT
-        );
+        notification.setStatus(NotificationStatus.SENT);
+        donorMatch.setAccepted(false);
 
-        donorMatch.setAccepted(true);
+        when(notificationRepository
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId))
+                .thenReturn(Optional.of(notification));
 
+        when(donorMatchRepository.save(any(DonorMatch.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        when(
-                notificationRepository.findById(
-                        notificationId
-                )
-        ).thenReturn(
-                Optional.of(notification)
-        );
-
-
-        when(
-                donorMatchRepository.save(
-                        any(DonorMatch.class)
-                )
-        ).thenAnswer(invocation ->
-                invocation.getArgument(0)
-        );
-
-
-        when(
-                notificationRepository.save(
-                        any(Notification.class)
-                )
-        ).thenAnswer(invocation ->
-                invocation.getArgument(0)
-        );
-
+        when(notificationRepository.save(any(Notification.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         Notification result =
                 notificationService.rejectRequest(
-                        notificationId
+                        notificationId,
+                        donorUser
                 );
-
 
         assertNotNull(result);
 
+        assertEquals(NotificationStatus.REJECTED, result.getStatus());
 
-        assertEquals(
-                NotificationStatus.REJECTED,
-                result.getStatus()
-        );
+        assertFalse(donorMatch.getAccepted());
 
+        assertNotNull(donorMatch.getRespondedAt());
 
-        assertFalse(
-                donorMatch.getAccepted()
-        );
+        verify(donorMatchRepository, times(1))
+                .save(donorMatch);
 
-
-        assertNotNull(
-                donorMatch.getRespondedAt()
-        );
-
-
-        verify(
-                donorMatchRepository,
-                times(1)
-        ).save(donorMatch);
-
-
-        verify(
-                notificationRepository,
-                times(1)
-        ).save(notification);
+        verify(notificationRepository, times(1))
+                .save(notification);
     }
 
-
-    // =====================================================
-    // TEST 9
-    // REJECT REQUEST - NOT FOUND
-    // =====================================================
+    // TEST 9: REJECT REQUEST - NOT FOUND
 
     @Test
     void shouldRejectRejectWhenNotificationDoesNotExist() {
 
-        when(
-                notificationRepository.findById(
-                        notificationId
-                )
-        ).thenReturn(
-                Optional.empty()
-        );
+        when(notificationRepository
+                .findByIdAndRecipientUser_Id(notificationId, donorUserId))
+                .thenReturn(Optional.empty());
 
-
-        RuntimeException exception =
+        ResponseStatusException exception =
                 assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                notificationService
-                                        .rejectRequest(
-                                                notificationId
-                                        )
+                        ResponseStatusException.class,
+                        () -> notificationService.rejectRequest(
+                                notificationId,
+                                donorUser
+                        )
                 );
 
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
 
-        assertEquals(
-                "Notification Not Found",
-                exception.getMessage()
-        );
+        assertEquals("Notification not found", exception.getReason());
 
+        verify(donorMatchRepository, never())
+                .save(any(DonorMatch.class));
 
-        verify(
-                donorMatchRepository,
-                never()
-        ).save(any(DonorMatch.class));
-
-
-        verify(
-                notificationRepository,
-                never()
-        ).save(any(Notification.class));
+        verify(notificationRepository, never())
+                .save(any(Notification.class));
     }
 
-
-    // =====================================================
-    // TEST 10
-    // EMPTY NOTIFICATION LIST
-    // =====================================================
+    // TEST 10: EMPTY NOTIFICATION LIST
 
     @Test
     void shouldReturnEmptyNotificationList() {
 
-        when(
-                notificationRepository.findAll()
-        ).thenReturn(
-                List.of()
-        );
-
+        when(notificationRepository
+                .findByRecipientUser_IdOrderByCreatedAtDesc(donorUserId))
+                .thenReturn(List.of());
 
         List<Notification> result =
-                notificationService.getAllNotifications();
-
+                notificationService.getAllNotifications(donorUser);
 
         assertNotNull(result);
 
+        assertTrue(result.isEmpty());
 
-        assertTrue(
-                result.isEmpty()
-        );
-
-
-        verify(
-                notificationRepository,
-                times(1)
-        ).findAll();
+        verify(notificationRepository, times(1))
+                .findByRecipientUser_IdOrderByCreatedAtDesc(donorUserId);
     }
 }

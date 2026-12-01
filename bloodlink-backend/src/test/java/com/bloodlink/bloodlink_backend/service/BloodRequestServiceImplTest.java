@@ -1,26 +1,21 @@
+
 package com.bloodlink.bloodlink_backend.service;
 
-import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
-import com.bloodlink.bloodlink_backend.Enum.EmergencyType;
-import com.bloodlink.bloodlink_backend.Enum.RequestPriority;
-import com.bloodlink.bloodlink_backend.Enum.RequestStatus;
+import com.bloodlink.bloodlink_backend.Enum.*;
 import com.bloodlink.bloodlink_backend.dto.BloodRequestDto;
 import com.bloodlink.bloodlink_backend.dto.BloodResponse;
-import com.bloodlink.bloodlink_backend.entity.BloodRequest;
-import com.bloodlink.bloodlink_backend.entity.Hospital;
-import com.bloodlink.bloodlink_backend.entity.Patient;
-import com.bloodlink.bloodlink_backend.repo.BloodRequestRepository;
-import com.bloodlink.bloodlink_backend.repo.HospitalRepository;
-import com.bloodlink.bloodlink_backend.repo.PatientRepository;
+import com.bloodlink.bloodlink_backend.entity.*;
+import com.bloodlink.bloodlink_backend.repo.*;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,10 +23,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
-
 
 @ExtendWith(MockitoExtension.class)
 class BloodRequestServiceImplTest {
@@ -45,683 +38,436 @@ class BloodRequestServiceImplTest {
     @Mock
     private HospitalRepository hospitalRepository;
 
+    @Mock
+    private DonorMatchRepository donorMatchRepository;
+
     @InjectMocks
     private BloodRequestServiceImpl bloodRequestService;
 
-    private UUID patientId;
-    private UUID hospitalId;
-    private UUID requestId;
-
+    private User patientUser;
+    private User donorUser;
     private Patient patient;
     private Hospital hospital;
-
     private BloodRequestDto request;
 
-
-    // =====================================================
-    // SETUP
-    // =====================================================
+    private UUID hospitalId;
+    private UUID requestId;
 
     @BeforeEach
     void setUp() {
 
-        patientId = UUID.randomUUID();
         hospitalId = UUID.randomUUID();
         requestId = UUID.randomUUID();
 
+        patientUser = new User();
+        patientUser.setId(UUID.randomUUID());
+        patientUser.setRole(Role.PATIENT);
 
-        // =========================
-        // PATIENT
-        // =========================
+        donorUser = new User();
+        donorUser.setId(UUID.randomUUID());
+        donorUser.setRole(Role.DONOR);
 
         patient = new Patient();
-        patient.setId(patientId);
-
-
-        // =========================
-        // HOSPITAL
-        // =========================
+        patient.setId(UUID.randomUUID());
+        patient.setUser(patientUser);
 
         hospital = new Hospital();
         hospital.setId(hospitalId);
-
-
-        // =========================
-        // REQUEST DTO
-        // =========================
+        hospital.setHospitalName("City Hospital");
 
         request = new BloodRequestDto();
-
-        request.setPatientId(patientId);
+        request.setPatientName("Test Patient");
         request.setHospitalId(hospitalId);
-
-        request.setBloodGroup(
-                BloodGroup.A_POSITIVE
-        );
-
+        request.setBloodGroup(BloodGroup.A_POSITIVE);
         request.setUnitsRequired(2);
-
-        request.setEmergencyType(
-                EmergencyType.ACCIDENT
-        );
-
-        request.setPriority(
-                RequestPriority.HIGH
-        );
-
-        request.setReason(
-                "Blood required"
-        );
-
-        request.setRequiredBefore(
-                LocalDateTime.now().plusDays(1)
-        );
+        request.setEmergencyType(EmergencyType.ACCIDENT);
+        request.setPriority(RequestPriority.HIGH);
+        request.setReason("Blood required");
+        request.setRequiredBefore(LocalDateTime.now().plusDays(1));
     }
 
-
-    // =====================================================
-    // TEST 1
-    // CREATE BLOOD REQUEST
-    // =====================================================
-
     @Test
-    void shouldCreateBloodRequest() {
+    void shouldCreateBloodRequestForPatient() {
 
-        when(
-                patientRepository.findById(patientId)
-        ).thenReturn(
-                Optional.of(patient)
-        );
+        when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.of(hospital));
 
-        when(
-                hospitalRepository.findById(hospitalId)
-        ).thenReturn(
-                Optional.of(hospital)
-        );
+        when(patientRepository.findByUser(patientUser))
+                .thenReturn(Optional.of(patient));
 
-        when(
-                bloodRequestRepository.save(
-                        any(BloodRequest.class)
-                )
-        ).thenAnswer(invocation -> {
-
-            BloodRequest savedRequest =
-                    invocation.getArgument(0);
-
-            savedRequest.setId(requestId);
-
-            return savedRequest;
-        });
-
+        when(bloodRequestRepository.save(any(BloodRequest.class)))
+                .thenAnswer(invocation -> {
+                    BloodRequest saved = invocation.getArgument(0);
+                    saved.setId(requestId);
+                    return saved;
+                });
 
         BloodResponse response =
-                bloodRequestService.createRequest(
-                        request
-                );
-
+                bloodRequestService.createRequest(request, patientUser);
 
         assertNotNull(response);
+        assertEquals(requestId, response.getRequestId());
+        assertEquals(RequestStatus.PENDING, response.getStatus());
 
-        assertEquals(
-                requestId,
-                response.getRequestId()
-        );
-
-        assertEquals(
-                RequestStatus.PENDING,
-                response.getStatus()
-        );
-
-        assertEquals(
-                "Blood Request Created Successfully",
-                response.getMessage()
-        );
-
-
-        verify(
-                patientRepository,
-                times(1)
-        ).findById(patientId);
-
-        verify(
-                hospitalRepository,
-                times(1)
-        ).findById(hospitalId);
-
-        verify(
-                bloodRequestRepository,
-                times(1)
-        ).save(any(BloodRequest.class));
+        verify(patientRepository).findByUser(patientUser);
+        verify(bloodRequestRepository).save(any(BloodRequest.class));
     }
-
-
-    // =====================================================
-    // TEST 2
-    // PATIENT NOT FOUND
-    // =====================================================
 
     @Test
-    void shouldRejectWhenPatientDoesNotExist() {
+    void shouldCreateRequestWhenPatientProfileDoesNotExist() {
 
-        when(
-                patientRepository.findById(patientId)
-        ).thenReturn(
-                Optional.empty()
-        );
+        when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.of(hospital));
 
+        when(patientRepository.findByUser(patientUser))
+                .thenReturn(Optional.empty());
 
-        RuntimeException exception =
-                assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                bloodRequestService
-                                        .createRequest(request)
-                );
+        when(bloodRequestRepository.save(any(BloodRequest.class)))
+                .thenAnswer(invocation -> {
+                    BloodRequest saved = invocation.getArgument(0);
+                    saved.setId(requestId);
+                    return saved;
+                });
 
+        BloodResponse response =
+                bloodRequestService.createRequest(request, patientUser);
 
-        assertEquals(
-                "Patient not found",
-                exception.getMessage()
-        );
+        assertNotNull(response);
+        assertEquals(requestId, response.getRequestId());
 
-
-        verify(
-                hospitalRepository,
-                never()
-        ).findById(any(UUID.class));
-
-        verify(
-                bloodRequestRepository,
-                never()
-        ).save(any(BloodRequest.class));
+        verify(bloodRequestRepository).save(any(BloodRequest.class));
     }
 
+    @Test
+    void shouldCreateRequestForDonor() {
 
-    // =====================================================
-    // TEST 3
-    // HOSPITAL NOT FOUND
-    // =====================================================
+        when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.of(hospital));
+
+        when(bloodRequestRepository.save(any(BloodRequest.class)))
+                .thenAnswer(invocation -> {
+                    BloodRequest saved = invocation.getArgument(0);
+                    saved.setId(requestId);
+                    return saved;
+                });
+
+        BloodResponse response =
+                bloodRequestService.createRequest(request, donorUser);
+
+        assertNotNull(response);
+        assertEquals(RequestStatus.PENDING, response.getStatus());
+
+        verify(patientRepository, never()).findByUser(any(User.class));
+    }
+
+    @Test
+    void shouldRejectNullRequester() {
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.createRequest(request, null)
+        );
+
+        assertEquals(401, exception.getStatusCode().value());
+        verify(bloodRequestRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldRejectUnauthorizedRole() {
+
+        User admin = new User();
+        admin.setRole(Role.ADMIN);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.createRequest(request, admin)
+        );
+
+        assertEquals(403, exception.getStatusCode().value());
+        verify(bloodRequestRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldRejectMissingPatientName() {
+
+        request.setPatientName(" ");
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.createRequest(request, patientUser)
+        );
+
+        assertEquals(400, exception.getStatusCode().value());
+    }
+
+    @Test
+    void shouldRejectPatientNameLongerThan100Characters() {
+
+        request.setPatientName("A".repeat(101));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.createRequest(request, patientUser)
+        );
+
+        assertEquals(400, exception.getStatusCode().value());
+    }
 
     @Test
     void shouldRejectWhenHospitalDoesNotExist() {
 
-        when(
-                patientRepository.findById(patientId)
-        ).thenReturn(
-                Optional.of(patient)
+        when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.createRequest(request, patientUser)
         );
 
-        when(
-                hospitalRepository.findById(hospitalId)
-        ).thenReturn(
-                Optional.empty()
-        );
-
-
-        RuntimeException exception =
-                assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                bloodRequestService
-                                        .createRequest(request)
-                );
-
-
-        assertEquals(
-                "Hospital not found",
-                exception.getMessage()
-        );
-
-
-        verify(
-                bloodRequestRepository,
-                never()
-        ).save(any(BloodRequest.class));
+        assertEquals(404, exception.getStatusCode().value());
     }
 
-
-    // =====================================================
-    // TEST 4
-    // ZERO UNITS
-    // =====================================================
-
     @Test
-    void shouldRejectZeroUnits() {
+    void shouldRejectInvalidUnits() {
+
+        when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.of(hospital));
 
         request.setUnitsRequired(0);
 
-
-        when(
-                patientRepository.findById(patientId)
-        ).thenReturn(
-                Optional.of(patient)
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.createRequest(request, patientUser)
         );
 
-        when(
-                hospitalRepository.findById(hospitalId)
-        ).thenReturn(
-                Optional.of(hospital)
-        );
-
-
-        RuntimeException exception =
-                assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                bloodRequestService
-                                        .createRequest(request)
-                );
-
-
-        assertEquals(
-                "Units must be greater than 0",
-                exception.getMessage()
-        );
-
-
-        verify(
-                bloodRequestRepository,
-                never()
-        ).save(any(BloodRequest.class));
+        assertEquals(400, exception.getStatusCode().value());
     }
-
-
-    // =====================================================
-    // TEST 5
-    // MORE THAN 10 UNITS
-    // =====================================================
 
     @Test
     void shouldRejectMoreThanTenUnits() {
 
+        when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.of(hospital));
+
         request.setUnitsRequired(11);
 
-
-        when(
-                patientRepository.findById(patientId)
-        ).thenReturn(
-                Optional.of(patient)
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.createRequest(request, patientUser)
         );
 
-        when(
-                hospitalRepository.findById(hospitalId)
-        ).thenReturn(
-                Optional.of(hospital)
-        );
-
-
-        RuntimeException exception =
-                assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                bloodRequestService
-                                        .createRequest(request)
-                );
-
-
-        assertEquals(
-                "Maximum 10 units allowed",
-                exception.getMessage()
-        );
-
-
-        verify(
-                bloodRequestRepository,
-                never()
-        ).save(any(BloodRequest.class));
+        assertEquals(400, exception.getStatusCode().value());
     }
-
-
-    // =====================================================
-    // TEST 6
-    // REQUIRED TIME IN PAST
-    // =====================================================
 
     @Test
     void shouldRejectPastRequiredTime() {
 
-        request.setRequiredBefore(
-                LocalDateTime.now().minusHours(1)
+        when(hospitalRepository.findById(hospitalId))
+                .thenReturn(Optional.of(hospital));
+
+        request.setRequiredBefore(LocalDateTime.now().minusHours(1));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.createRequest(request, patientUser)
         );
 
-
-        when(
-                patientRepository.findById(patientId)
-        ).thenReturn(
-                Optional.of(patient)
-        );
-
-        when(
-                hospitalRepository.findById(hospitalId)
-        ).thenReturn(
-                Optional.of(hospital)
-        );
-
-
-        RuntimeException exception =
-                assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                bloodRequestService
-                                        .createRequest(request)
-                );
-
-
-        assertEquals(
-                "Required time must be in future",
-                exception.getMessage()
-        );
-
-
-        verify(
-                bloodRequestRepository,
-                never()
-        ).save(any(BloodRequest.class));
+        assertEquals(400, exception.getStatusCode().value());
     }
 
-
-    // =====================================================
-    // TEST 7
-    // GET BLOOD REQUEST
-    // =====================================================
-
     @Test
-    void shouldGetBloodRequest() {
+    void shouldGetOwnBloodRequest() {
 
-        BloodRequest bloodRequest =
-                new BloodRequest();
-
+        BloodRequest bloodRequest = new BloodRequest();
         bloodRequest.setId(requestId);
+        bloodRequest.setRequester(patientUser);
+        bloodRequest.setStatus(RequestStatus.PENDING);
 
-        bloodRequest.setStatus(
-                RequestStatus.PENDING
-        );
-
-
-        when(
-                bloodRequestRepository.findById(requestId)
-        ).thenReturn(
-                Optional.of(bloodRequest)
-        );
-
+        when(bloodRequestRepository.findById(requestId))
+                .thenReturn(Optional.of(bloodRequest));
 
         BloodResponse response =
-                bloodRequestService.getRequest(
-                        requestId
-                );
-
+                bloodRequestService.getRequest(requestId, patientUser);
 
         assertNotNull(response);
-
-        assertEquals(
-                requestId,
-                response.getRequestId()
-        );
-
-        assertEquals(
-                RequestStatus.PENDING,
-                response.getStatus()
-        );
-
-        assertEquals(
-                "Blood Request Found",
-                response.getMessage()
-        );
-
-
-        verify(
-                bloodRequestRepository,
-                times(1)
-        ).findById(requestId);
+        assertEquals(requestId, response.getRequestId());
+        assertEquals(RequestStatus.PENDING, response.getStatus());
     }
 
-
-    // =====================================================
-    // TEST 8
-    // GET REQUEST NOT FOUND
-    // =====================================================
-
     @Test
-    void shouldRejectWhenBloodRequestDoesNotExist() {
+    void shouldRejectViewingAnotherPatientsRequest() {
 
-        when(
-                bloodRequestRepository.findById(requestId)
-        ).thenReturn(
-                Optional.empty()
+        User anotherPatient = new User();
+        anotherPatient.setId(UUID.randomUUID());
+        anotherPatient.setRole(Role.PATIENT);
+
+        BloodRequest bloodRequest = new BloodRequest();
+        bloodRequest.setId(requestId);
+        bloodRequest.setRequester(anotherPatient);
+
+        when(bloodRequestRepository.findById(requestId))
+                .thenReturn(Optional.of(bloodRequest));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.getRequest(requestId, patientUser)
         );
 
-
-        RuntimeException exception =
-                assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                bloodRequestService
-                                        .getRequest(requestId)
-                );
-
-
-        assertEquals(
-                "Blood Request Not Found",
-                exception.getMessage()
-        );
+        assertEquals(403, exception.getStatusCode().value());
     }
 
+    @Test
+    void shouldRejectUnmatchedDonorViewingRequest() {
 
-    // =====================================================
-    // TEST 9
-    // GET PENDING REQUESTS
-    // =====================================================
+        BloodRequest bloodRequest = new BloodRequest();
+        bloodRequest.setId(requestId);
+        bloodRequest.setRequester(patientUser);
+
+        when(bloodRequestRepository.findById(requestId))
+                .thenReturn(Optional.of(bloodRequest));
+
+        when(donorMatchRepository.existsByDonor_User_IdAndBloodRequest_Id(
+                donorUser.getId(), requestId))
+                .thenReturn(false);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.getRequest(requestId, donorUser)
+        );
+
+        assertEquals(403, exception.getStatusCode().value());
+    }
 
     @Test
-    void shouldGetPendingRequests() {
+    void shouldRejectWhenRequestDoesNotExist() {
 
-        BloodRequest request1 =
-                new BloodRequest();
+        when(bloodRequestRepository.findById(requestId))
+                .thenReturn(Optional.empty());
 
-        request1.setId(UUID.randomUUID());
-        request1.setStatus(
-                RequestStatus.PENDING
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.getRequest(requestId, patientUser)
         );
 
+        assertEquals(404, exception.getStatusCode().value());
+    }
 
-        BloodRequest request2 =
-                new BloodRequest();
+    @Test
+    void shouldGetPendingRequestsForPatient() {
 
-        request2.setId(UUID.randomUUID());
-        request2.setStatus(
-                RequestStatus.PENDING
-        );
+        BloodRequest bloodRequest = new BloodRequest();
+        bloodRequest.setId(requestId);
+        bloodRequest.setStatus(RequestStatus.PENDING);
 
-
-        when(
-                bloodRequestRepository.findByStatus(
-                        RequestStatus.PENDING
-                )
-        ).thenReturn(
-                List.of(request1, request2)
-        );
-
+        when(bloodRequestRepository.findByRequester_IdAndStatus(
+                patientUser.getId(), RequestStatus.PENDING))
+                .thenReturn(List.of(bloodRequest));
 
         List<BloodResponse> responses =
-                bloodRequestService
-                        .getPendingRequests();
+                bloodRequestService.getPendingRequests(patientUser);
 
-
-        assertNotNull(responses);
-
-        assertEquals(
-                2,
-                responses.size()
-        );
-
-
-        assertEquals(
-                RequestStatus.PENDING,
-                responses.get(0).getStatus()
-        );
-
-
-        assertEquals(
-                "Pending Request",
-                responses.get(0).getMessage()
-        );
-
-
-        verify(
-                bloodRequestRepository,
-                times(1)
-        ).findByStatus(
-                RequestStatus.PENDING
-        );
+        assertEquals(1, responses.size());
+        assertEquals(RequestStatus.PENDING, responses.get(0).getStatus());
     }
 
+    @Test
+    void shouldGetOnlyMatchedPendingRequestsForDonor() {
 
-    // =====================================================
-    // TEST 10
-    // EMPTY PENDING REQUESTS
-    // =====================================================
+        BloodRequest bloodRequest = new BloodRequest();
+        bloodRequest.setId(requestId);
+        bloodRequest.setStatus(RequestStatus.PENDING);
+
+        when(bloodRequestRepository.findAll())
+                .thenReturn(List.of(bloodRequest));
+
+        when(donorMatchRepository.existsByDonor_User_IdAndBloodRequest_Id(
+                donorUser.getId(), requestId))
+                .thenReturn(true);
+
+        List<BloodResponse> responses =
+                bloodRequestService.getPendingRequests(donorUser);
+
+        assertEquals(1, responses.size());
+        assertEquals(requestId, responses.get(0).getRequestId());
+    }
 
     @Test
     void shouldReturnEmptyPendingRequests() {
 
-        when(
-                bloodRequestRepository.findByStatus(
-                        RequestStatus.PENDING
-                )
-        ).thenReturn(
-                List.of()
-        );
-
+        when(bloodRequestRepository.findByRequester_IdAndStatus(
+                patientUser.getId(), RequestStatus.PENDING))
+                .thenReturn(List.of());
 
         List<BloodResponse> responses =
-                bloodRequestService
-                        .getPendingRequests();
+                bloodRequestService.getPendingRequests(patientUser);
 
-
-        assertNotNull(responses);
-
-        assertTrue(
-                responses.isEmpty()
-        );
-
-
-        verify(
-                bloodRequestRepository,
-                times(1)
-        ).findByStatus(
-                RequestStatus.PENDING
-        );
+        assertTrue(responses.isEmpty());
     }
 
-
-    // =====================================================
-    // TEST 11
-    // CANCEL BLOOD REQUEST
-    // =====================================================
-
     @Test
-    void shouldCancelBloodRequest() {
+    void shouldCancelOwnPendingRequest() {
 
-        BloodRequest bloodRequest =
-                new BloodRequest();
-
+        BloodRequest bloodRequest = new BloodRequest();
         bloodRequest.setId(requestId);
+        bloodRequest.setRequester(patientUser);
+        bloodRequest.setStatus(RequestStatus.PENDING);
 
-        bloodRequest.setStatus(
-                RequestStatus.PENDING
-        );
+        when(bloodRequestRepository.findByIdAndRequester_Id(
+                requestId, patientUser.getId()))
+                .thenReturn(Optional.of(bloodRequest));
 
-
-        when(
-                bloodRequestRepository.findById(requestId)
-        ).thenReturn(
-                Optional.of(bloodRequest)
-        );
-
-
-        when(
-                bloodRequestRepository.save(
-                        any(BloodRequest.class)
-                )
-        ).thenAnswer(invocation ->
-                invocation.getArgument(0)
-        );
-
+        when(bloodRequestRepository.save(any(BloodRequest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         BloodResponse response =
-                bloodRequestService
-                        .cancelRequest(requestId);
+                bloodRequestService.cancelRequest(requestId, patientUser);
 
-
-        assertNotNull(response);
-
-        assertEquals(
-                requestId,
-                response.getRequestId()
-        );
-
-        assertEquals(
-                RequestStatus.CANCELLED,
-                response.getStatus()
-        );
-
-        assertEquals(
-                "Blood Request Cancelled Successfully",
-                response.getMessage()
-        );
-
-
-        assertEquals(
-                RequestStatus.CANCELLED,
-                bloodRequest.getStatus()
-        );
-
-
-        verify(
-                bloodRequestRepository,
-                times(1)
-        ).findById(requestId);
-
-        verify(
-                bloodRequestRepository,
-                times(1)
-        ).save(bloodRequest);
+        assertEquals(RequestStatus.CANCELLED, response.getStatus());
+        verify(bloodRequestRepository).save(bloodRequest);
     }
 
+    @Test
+    void shouldRejectDonorCancellingRequest() {
 
-    // =====================================================
-    // TEST 12
-    // CANCEL REQUEST NOT FOUND
-    // =====================================================
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.cancelRequest(requestId, donorUser)
+        );
+
+        assertEquals(403, exception.getStatusCode().value());
+    }
 
     @Test
-    void shouldRejectCancelWhenRequestDoesNotExist() {
+    void shouldRejectCancellingAnotherPatientsRequest() {
 
-        when(
-                bloodRequestRepository.findById(requestId)
-        ).thenReturn(
-                Optional.empty()
+        when(bloodRequestRepository.findByIdAndRequester_Id(
+                requestId, patientUser.getId()))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.cancelRequest(requestId, patientUser)
         );
 
+        assertEquals(404, exception.getStatusCode().value());
+    }
 
-        RuntimeException exception =
-                assertThrows(
-                        RuntimeException.class,
-                        () ->
-                                bloodRequestService
-                                        .cancelRequest(requestId)
-                );
+    @Test
+    void shouldRejectCancellingNonPendingRequest() {
 
+        BloodRequest bloodRequest = new BloodRequest();
+        bloodRequest.setId(requestId);
+        bloodRequest.setStatus(RequestStatus.CANCELLED);
 
-        assertEquals(
-                "Blood Request Not Found",
-                exception.getMessage()
+        when(bloodRequestRepository.findByIdAndRequester_Id(
+                requestId, patientUser.getId()))
+                .thenReturn(Optional.of(bloodRequest));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> bloodRequestService.cancelRequest(requestId, patientUser)
         );
 
-
-        verify(
-                bloodRequestRepository,
-                never()
-        ).save(any(BloodRequest.class));
+        assertEquals(409, exception.getStatusCode().value());
     }
 }
