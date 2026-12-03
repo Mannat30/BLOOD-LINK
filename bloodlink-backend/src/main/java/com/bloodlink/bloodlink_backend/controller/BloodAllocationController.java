@@ -2,10 +2,10 @@ package com.bloodlink.bloodlink_backend.controller;
 
 import com.bloodlink.bloodlink_backend.dto.BloodAllocationRequest;
 import com.bloodlink.bloodlink_backend.dto.BloodAllocationResponse;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.service.BloodAllocationService;
-
 import jakarta.validation.Valid;
-
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,48 +17,27 @@ public class BloodAllocationController {
 
     private final BloodAllocationService bloodAllocationService;
 
-    public BloodAllocationController(
-            BloodAllocationService bloodAllocationService) {
-
+    public BloodAllocationController(BloodAllocationService bloodAllocationService) {
         this.bloodAllocationService = bloodAllocationService;
     }
-
-
-    // =====================================================
-    // ALLOCATE BLOOD
-    // =====================================================
 
     @PostMapping("/{donationId}")
     public BloodAllocationResponse allocateBlood(
             @PathVariable UUID donationId,
-            @Valid @RequestBody BloodAllocationRequest request) {
-
-        return bloodAllocationService.allocateBlood(
-                donationId,
-                request
-        );
+            @Valid @RequestBody BloodAllocationRequest request,
+            @AuthenticationPrincipal User requester) {
+        return bloodAllocationService.allocateBlood(donationId, request, requester);
     }
-
-
-    // =====================================================
-    // GET ALL ALLOCATIONS
-    // =====================================================
 
     @GetMapping
-    public List<BloodAllocationResponse> getAll() {
-
-        return bloodAllocationService.getAllAllocations();
+    public List<BloodAllocationResponse> getAll(@AuthenticationPrincipal User requester) {
+        return bloodAllocationService.getAllAllocations(requester);
     }
-
-
-    // =====================================================
-    // GET ONE ALLOCATION
-    // =====================================================
 
     @GetMapping("/{id}")
     public BloodAllocationResponse getOne(
-            @PathVariable UUID id) {
-
-        return bloodAllocationService.getAllocation(id);
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User requester) {
+        return bloodAllocationService.getAllocation(id, requester);
     }
 }
