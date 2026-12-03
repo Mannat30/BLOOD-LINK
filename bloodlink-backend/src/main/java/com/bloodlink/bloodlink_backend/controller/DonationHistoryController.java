@@ -2,10 +2,10 @@ package com.bloodlink.bloodlink_backend.controller;
 
 import com.bloodlink.bloodlink_backend.dto.DonationHistoryRequest;
 import com.bloodlink.bloodlink_backend.dto.DonationHistoryResponse;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.service.DonationHistoryService;
-
 import jakarta.validation.Valid;
-
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,48 +17,27 @@ public class DonationHistoryController {
 
     private final DonationHistoryService donationHistoryService;
 
-    public DonationHistoryController(
-            DonationHistoryService donationHistoryService) {
-
+    public DonationHistoryController(DonationHistoryService donationHistoryService) {
         this.donationHistoryService = donationHistoryService;
     }
-
-
-    // =====================================================
-    // CREATE DONATION
-    // =====================================================
 
     @PostMapping("/{notificationId}")
     public DonationHistoryResponse donate(
             @PathVariable UUID notificationId,
-            @Valid @RequestBody DonationHistoryRequest request) {
-
-        return donationHistoryService.donate(
-                notificationId,
-                request
-        );
+            @Valid @RequestBody DonationHistoryRequest request,
+            @AuthenticationPrincipal User requester) {
+        return donationHistoryService.donate(notificationId, request, requester);
     }
-
-
-    // =====================================================
-    // GET ALL DONATIONS
-    // =====================================================
 
     @GetMapping
-    public List<DonationHistoryResponse> getAll() {
-
-        return donationHistoryService.getAllDonations();
+    public List<DonationHistoryResponse> getAll(@AuthenticationPrincipal User requester) {
+        return donationHistoryService.getAllDonations(requester);
     }
-
-
-    // =====================================================
-    // GET ONE DONATION
-    // =====================================================
 
     @GetMapping("/{id}")
     public DonationHistoryResponse getOne(
-            @PathVariable UUID id) {
-
-        return donationHistoryService.getDonation(id);
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User requester) {
+        return donationHistoryService.getDonation(id, requester);
     }
 }
