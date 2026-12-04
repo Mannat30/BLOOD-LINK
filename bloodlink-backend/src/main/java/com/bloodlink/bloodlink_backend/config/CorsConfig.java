@@ -1,3 +1,4 @@
+
 package com.bloodlink.bloodlink_backend.config;
 
 import org.springframework.context.annotation.Bean;
@@ -16,11 +17,12 @@ public class CorsConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // Allow localhost frontend on any port
         configuration.setAllowedOriginPatterns(
                 Arrays.asList(
                         "http://localhost:*",
-                        "http://127.0.0.1:*"
+                        "http://127.0.0.1:*",
+                        "https://blood-link-ai.vercel.app",
+                        "https://blood-link-3tdt6w3qx-mannat-sharmas-projects.vercel.app"
                 )
         );
 
@@ -44,10 +46,7 @@ public class CorsConfig {
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration(
-                "/**",
-                configuration
-        );
+        source.registerCorsConfiguration("/**", configuration);
 
         return source;
     }
