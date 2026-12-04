@@ -1,6 +1,10 @@
- #BloodLink
+# BloodLink
 
 > A full-stack blood donation platform that connects patients, donors, hospitals and blood banks through secure authentication, intelligent donor matching and real-time emergency notifications.
+
+## 🚀 Live Demo
+
+**Live Application:** [BloodLink – Open App](https://blood-link-ai.vercel.app)
 
 ## 🚀 Overview
 
@@ -189,7 +193,7 @@ BloodLink follows a layered Spring Boot architecture.
                     │  Hospital / Bank    │
                     └──────────┬──────────┘
                                │
-                         REST / WebSocket
+                          REST / WebSocket
                                │
                                ▼
                     ┌─────────────────────┐
@@ -207,7 +211,7 @@ BloodLink follows a layered Spring Boot architecture.
                                │
                                ▼
                     ┌─────────────────────┐
-                    │   Spring Data JPA  │
+                    │   Spring Data JPA   │
                     │      / Hibernate    │
                     └──────────┬──────────┘
                                │
@@ -394,22 +398,22 @@ Conceptually:
 Patient creates emergency request
               │
               ▼
-       Backend processes
+        Backend processes
               │
               ▼
-       Find compatible donors
+        Find compatible donors
               │
               ▼
-       Calculate donor scores
+        Calculate donor scores
               │
               ▼
-       Select relevant donors
+        Select relevant donors
               │
               ▼
-        WebSocket/STOMP
+         WebSocket/STOMP
               │
               ▼
-      Donor receives alert
+       Donor receives alert
 ```
 
 This avoids relying only on periodic frontend polling for emergency notifications.
@@ -433,19 +437,24 @@ PostgreSQL
 JPA entities represent the main application domain and repositories provide database access.
 
 ---
+
 ## Screenshots
 
 ### Login
+
 ![Login](docs/screenshots/login.png)
 
 ### Donor Dashboard
+
 ![Donor Dashboard](docs/screenshots/Donor%20Dashboard.png)
 
 ### Patient Dashboard
+
 ![Patient Dashboard](docs/screenshots/Patient%20Dashboard.png)
 
 ### Hospital
-![Hospital](docs/screenshots/Hospital.png) the main user workflows and application interface.
+
+![Hospital](docs/screenshots/Hospital.png)
 
 ---
 
@@ -639,7 +648,7 @@ BloodLink
                   │ React Client  │
                   └───────┬───────┘
                           │
-                    REST / JWT
+                     REST / JWT
                           │
                           ▼
                   ┌───────────────┐
@@ -657,7 +666,7 @@ BloodLink
              └────────────┼────────────┘
                           │
                           ▼
-                     PostgreSQL
+                      PostgreSQL
 ```
 
 ---
