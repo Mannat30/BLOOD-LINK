@@ -41,6 +41,10 @@ class BloodRequestServiceImplTest {
     @Mock
     private DonorMatchRepository donorMatchRepository;
 
+    // Missing dependency added
+    @Mock
+    private DonorRepo donorRepo;
+
     @InjectMocks
     private BloodRequestServiceImpl bloodRequestService;
 
@@ -86,6 +90,10 @@ class BloodRequestServiceImplTest {
         request.setRequiredBefore(LocalDateTime.now().plusDays(1));
     }
 
+    // =========================================
+    // TEST 1: CREATE REQUEST FOR PATIENT
+    // =========================================
+
     @Test
     void shouldCreateBloodRequestForPatient() {
 
@@ -113,6 +121,10 @@ class BloodRequestServiceImplTest {
         verify(bloodRequestRepository).save(any(BloodRequest.class));
     }
 
+    // =========================================
+    // TEST 2: CREATE REQUEST WITHOUT PATIENT PROFILE
+    // =========================================
+
     @Test
     void shouldCreateRequestWhenPatientProfileDoesNotExist() {
 
@@ -138,11 +150,19 @@ class BloodRequestServiceImplTest {
         verify(bloodRequestRepository).save(any(BloodRequest.class));
     }
 
+    // =========================================
+    // TEST 3: CREATE REQUEST FOR DONOR
+    // =========================================
+
     @Test
     void shouldCreateRequestForDonor() {
 
         when(hospitalRepository.findById(hospitalId))
                 .thenReturn(Optional.of(hospital));
+
+        // mapToResponse() checks donor profile for DONOR users
+        when(donorRepo.findByUser(donorUser))
+                .thenReturn(Optional.empty());
 
         when(bloodRequestRepository.save(any(BloodRequest.class)))
                 .thenAnswer(invocation -> {
@@ -158,7 +178,12 @@ class BloodRequestServiceImplTest {
         assertEquals(RequestStatus.PENDING, response.getStatus());
 
         verify(patientRepository, never()).findByUser(any(User.class));
+        verify(donorRepo).findByUser(donorUser);
     }
+
+    // =========================================
+    // TEST 4: NULL REQUESTER
+    // =========================================
 
     @Test
     void shouldRejectNullRequester() {
@@ -171,6 +196,10 @@ class BloodRequestServiceImplTest {
         assertEquals(401, exception.getStatusCode().value());
         verify(bloodRequestRepository, never()).save(any());
     }
+
+    // =========================================
+    // TEST 5: UNAUTHORIZED ROLE
+    // =========================================
 
     @Test
     void shouldRejectUnauthorizedRole() {
@@ -187,6 +216,10 @@ class BloodRequestServiceImplTest {
         verify(bloodRequestRepository, never()).save(any());
     }
 
+    // =========================================
+    // TEST 6: MISSING PATIENT NAME
+    // =========================================
+
     @Test
     void shouldRejectMissingPatientName() {
 
@@ -199,6 +232,10 @@ class BloodRequestServiceImplTest {
 
         assertEquals(400, exception.getStatusCode().value());
     }
+
+    // =========================================
+    // TEST 7: PATIENT NAME LONGER THAN 100 CHARACTERS
+    // =========================================
 
     @Test
     void shouldRejectPatientNameLongerThan100Characters() {
@@ -213,6 +250,10 @@ class BloodRequestServiceImplTest {
         assertEquals(400, exception.getStatusCode().value());
     }
 
+    // =========================================
+    // TEST 8: HOSPITAL DOES NOT EXIST
+    // =========================================
+
     @Test
     void shouldRejectWhenHospitalDoesNotExist() {
 
@@ -226,6 +267,10 @@ class BloodRequestServiceImplTest {
 
         assertEquals(404, exception.getStatusCode().value());
     }
+
+    // =========================================
+    // TEST 9: INVALID UNITS
+    // =========================================
 
     @Test
     void shouldRejectInvalidUnits() {
@@ -243,6 +288,10 @@ class BloodRequestServiceImplTest {
         assertEquals(400, exception.getStatusCode().value());
     }
 
+    // =========================================
+    // TEST 10: MORE THAN TEN UNITS
+    // =========================================
+
     @Test
     void shouldRejectMoreThanTenUnits() {
 
@@ -259,6 +308,10 @@ class BloodRequestServiceImplTest {
         assertEquals(400, exception.getStatusCode().value());
     }
 
+    // =========================================
+    // TEST 11: PAST REQUIRED TIME
+    // =========================================
+
     @Test
     void shouldRejectPastRequiredTime() {
 
@@ -274,6 +327,10 @@ class BloodRequestServiceImplTest {
 
         assertEquals(400, exception.getStatusCode().value());
     }
+
+    // =========================================
+    // TEST 12: GET OWN BLOOD REQUEST
+    // =========================================
 
     @Test
     void shouldGetOwnBloodRequest() {
@@ -293,6 +350,10 @@ class BloodRequestServiceImplTest {
         assertEquals(requestId, response.getRequestId());
         assertEquals(RequestStatus.PENDING, response.getStatus());
     }
+
+    // =========================================
+    // TEST 13: VIEW ANOTHER PATIENT'S REQUEST
+    // =========================================
 
     @Test
     void shouldRejectViewingAnotherPatientsRequest() {
@@ -316,27 +377,35 @@ class BloodRequestServiceImplTest {
         assertEquals(403, exception.getStatusCode().value());
     }
 
+    // =========================================
+    // TEST 14: DONOR CAN VIEW OPEN REQUEST
+    // =========================================
+
     @Test
-    void shouldRejectUnmatchedDonorViewingRequest() {
+    void shouldAllowDonorToViewBloodRequest() {
 
         BloodRequest bloodRequest = new BloodRequest();
         bloodRequest.setId(requestId);
         bloodRequest.setRequester(patientUser);
+        bloodRequest.setStatus(RequestStatus.PENDING);
 
         when(bloodRequestRepository.findById(requestId))
                 .thenReturn(Optional.of(bloodRequest));
 
-        when(donorMatchRepository.existsByDonor_User_IdAndBloodRequest_Id(
-                donorUser.getId(), requestId))
-                .thenReturn(false);
+        when(donorRepo.findByUser(donorUser))
+                .thenReturn(Optional.empty());
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
-                () -> bloodRequestService.getRequest(requestId, donorUser)
-        );
+        BloodResponse response =
+                bloodRequestService.getRequest(requestId, donorUser);
 
-        assertEquals(403, exception.getStatusCode().value());
+        assertNotNull(response);
+        assertEquals(requestId, response.getRequestId());
+        assertEquals(RequestStatus.PENDING, response.getStatus());
     }
+
+    // =========================================
+    // TEST 15: REQUEST DOES NOT EXIST
+    // =========================================
 
     @Test
     void shouldRejectWhenRequestDoesNotExist() {
@@ -351,6 +420,10 @@ class BloodRequestServiceImplTest {
 
         assertEquals(404, exception.getStatusCode().value());
     }
+
+    // =========================================
+    // TEST 16: GET PENDING REQUESTS FOR PATIENT
+    // =========================================
 
     @Test
     void shouldGetPendingRequestsForPatient() {
@@ -370,26 +443,36 @@ class BloodRequestServiceImplTest {
         assertEquals(RequestStatus.PENDING, responses.get(0).getStatus());
     }
 
+    // =========================================
+    // TEST 17: GET PENDING REQUESTS FOR DONOR
+    // =========================================
+
     @Test
-    void shouldGetOnlyMatchedPendingRequestsForDonor() {
+    void shouldGetPendingRequestsForDonor() {
 
         BloodRequest bloodRequest = new BloodRequest();
         bloodRequest.setId(requestId);
+        bloodRequest.setRequester(patientUser);
         bloodRequest.setStatus(RequestStatus.PENDING);
 
         when(bloodRequestRepository.findAll())
                 .thenReturn(List.of(bloodRequest));
 
-        when(donorMatchRepository.existsByDonor_User_IdAndBloodRequest_Id(
-                donorUser.getId(), requestId))
-                .thenReturn(true);
+        when(donorRepo.findByUser(donorUser))
+                .thenReturn(Optional.empty());
 
         List<BloodResponse> responses =
                 bloodRequestService.getPendingRequests(donorUser);
 
         assertEquals(1, responses.size());
         assertEquals(requestId, responses.get(0).getRequestId());
+
+        verify(bloodRequestRepository).findAll();
     }
+
+    // =========================================
+    // TEST 18: EMPTY PENDING REQUESTS
+    // =========================================
 
     @Test
     void shouldReturnEmptyPendingRequests() {
@@ -403,6 +486,10 @@ class BloodRequestServiceImplTest {
 
         assertTrue(responses.isEmpty());
     }
+
+    // =========================================
+    // TEST 19: CANCEL OWN PENDING REQUEST
+    // =========================================
 
     @Test
     void shouldCancelOwnPendingRequest() {
@@ -426,6 +513,10 @@ class BloodRequestServiceImplTest {
         verify(bloodRequestRepository).save(bloodRequest);
     }
 
+    // =========================================
+    // TEST 20: DONOR CANNOT CANCEL REQUEST
+    // =========================================
+
     @Test
     void shouldRejectDonorCancellingRequest() {
 
@@ -436,6 +527,10 @@ class BloodRequestServiceImplTest {
 
         assertEquals(403, exception.getStatusCode().value());
     }
+
+    // =========================================
+    // TEST 21: CANCEL ANOTHER PATIENT'S REQUEST
+    // =========================================
 
     @Test
     void shouldRejectCancellingAnotherPatientsRequest() {
@@ -451,6 +546,10 @@ class BloodRequestServiceImplTest {
 
         assertEquals(404, exception.getStatusCode().value());
     }
+
+    // =========================================
+    // TEST 22: CANCEL NON-PENDING REQUEST
+    // =========================================
 
     @Test
     void shouldRejectCancellingNonPendingRequest() {

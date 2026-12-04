@@ -1,7 +1,11 @@
+
 package com.bloodlink.bloodlink_backend.controller;
 
+import com.bloodlink.bloodlink_backend.Enum.Role;
+import com.bloodlink.bloodlink_backend.Enum.Userstatus;
 import com.bloodlink.bloodlink_backend.dto.DonationHistoryRequest;
 import com.bloodlink.bloodlink_backend.dto.DonationHistoryResponse;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.exception.GlobalExceptionHandler;
 import com.bloodlink.bloodlink_backend.service.DonationHistoryService;
 
@@ -13,10 +17,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 
 import java.util.List;
 import java.util.UUID;
@@ -31,7 +41,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-
 @ExtendWith(MockitoExtension.class)
 class DonationHistoryControllerTest {
 
@@ -44,15 +53,11 @@ class DonationHistoryControllerTest {
     private MockMvc mockMvc;
 
     private UUID notificationId;
-
     private UUID donationId;
 
+    private User donorUser;
+
     private LocalValidatorFactoryBean validator;
-
-
-    // =====================================================
-    // SETUP
-    // =====================================================
 
     @BeforeEach
     void setUp() {
@@ -60,28 +65,51 @@ class DonationHistoryControllerTest {
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
 
+        donorUser = new User();
+        donorUser.setId(UUID.randomUUID());
+        donorUser.setName("Test Donor");
+        donorUser.setEmail("donor@test.com");
+        donorUser.setRole(Role.DONOR);
+        donorUser.setStatus(Userstatus.ACTIVE);
+
+        HandlerMethodArgumentResolver principalResolver =
+                new HandlerMethodArgumentResolver() {
+
+                    @Override
+                    public boolean supportsParameter(MethodParameter parameter) {
+                        return parameter.hasParameterAnnotation(
+                                AuthenticationPrincipal.class
+                        );
+                    }
+
+                    @Override
+                    public Object resolveArgument(
+                            MethodParameter parameter,
+                            ModelAndViewContainer mavContainer,
+                            NativeWebRequest webRequest,
+                            WebDataBinderFactory binderFactory
+                    ) {
+                        return donorUser;
+                    }
+                };
+
         mockMvc = MockMvcBuilders
                 .standaloneSetup(donationHistoryController)
-                .setControllerAdvice(
-                        new GlobalExceptionHandler()
-                )
+                .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
+                .setCustomArgumentResolvers(principalResolver)
                 .build();
 
         notificationId = UUID.randomUUID();
-
         donationId = UUID.randomUUID();
     }
 
-
-    // =====================================================
-    // TEST 1
-    // CREATE DONATION
-    // =====================================================
+    // =========================================
+    // TEST 1: CREATE DONATION
+    // =========================================
 
     @Test
-    void shouldCreateDonation()
-            throws Exception {
+    void shouldCreateDonation() throws Exception {
 
         DonationHistoryResponse response =
                 mock(DonationHistoryResponse.class);
@@ -89,10 +117,10 @@ class DonationHistoryControllerTest {
         when(
                 donationHistoryService.donate(
                         eq(notificationId),
-                        any(DonationHistoryRequest.class)
+                        any(DonationHistoryRequest.class),
+                        eq(donorUser)
                 )
         ).thenReturn(response);
-
 
         String requestJson = """
                 {
@@ -100,40 +128,27 @@ class DonationHistoryControllerTest {
                 }
                 """;
 
-
         mockMvc.perform(
-                        post(
-                                "/donations/{notificationId}",
-                                notificationId
-                        )
-                                .contentType(
-                                        MediaType.APPLICATION_JSON
-                                )
+                        post("/donations/{notificationId}", notificationId)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestJson)
                 )
-                .andExpect(
-                        status().isOk()
+                .andExpect(status().isOk());
+
+        verify(donationHistoryService, times(1))
+                .donate(
+                        eq(notificationId),
+                        any(DonationHistoryRequest.class),
+                        eq(donorUser)
                 );
-
-
-        verify(
-                donationHistoryService,
-                times(1)
-        ).donate(
-                eq(notificationId),
-                any(DonationHistoryRequest.class)
-        );
     }
 
-
-    // =====================================================
-    // TEST 2
-    // GET ALL DONATIONS
-    // =====================================================
+    // =========================================
+    // TEST 2: GET ALL DONATIONS
+    // =========================================
 
     @Test
-    void shouldGetAllDonations()
-            throws Exception {
+    void shouldGetAllDonations() throws Exception {
 
         DonationHistoryResponse response1 =
                 mock(DonationHistoryResponse.class);
@@ -141,76 +156,50 @@ class DonationHistoryControllerTest {
         DonationHistoryResponse response2 =
                 mock(DonationHistoryResponse.class);
 
-
         when(
-                donationHistoryService.getAllDonations()
-        ).thenReturn(
-                List.of(response1, response2)
-        );
+                donationHistoryService.getAllDonations(donorUser)
+        ).thenReturn(List.of(response1, response2));
 
+        mockMvc.perform(get("/donations"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
 
-        mockMvc.perform(
-                        get("/donations")
-                )
-                .andExpect(
-                        status().isOk()
-                )
-                .andExpect(
-                        jsonPath("$.length()").value(2)
-                );
-
-
-        verify(
-                donationHistoryService,
-                times(1)
-        ).getAllDonations();
+        verify(donationHistoryService, times(1))
+                .getAllDonations(donorUser);
     }
 
-
-    // =====================================================
-    // TEST 3
-    // GET ONE DONATION
-    // =====================================================
+    // =========================================
+    // TEST 3: GET ONE DONATION
+    // =========================================
 
     @Test
-    void shouldGetOneDonation()
-            throws Exception {
+    void shouldGetOneDonation() throws Exception {
 
         DonationHistoryResponse response =
                 mock(DonationHistoryResponse.class);
 
-
         when(
-                donationHistoryService.getDonation(donationId)
+                donationHistoryService.getDonation(
+                        donationId,
+                        donorUser
+                )
         ).thenReturn(response);
 
-
         mockMvc.perform(
-                        get(
-                                "/donations/{id}",
-                                donationId
-                        )
+                        get("/donations/{id}", donationId)
                 )
-                .andExpect(
-                        status().isOk()
-                );
+                .andExpect(status().isOk());
 
-
-        verify(
-                donationHistoryService,
-                times(1)
-        ).getDonation(donationId);
+        verify(donationHistoryService, times(1))
+                .getDonation(donationId, donorUser);
     }
 
-
-    // =====================================================
-    // TEST 4
-    // ZERO UNITS SHOULD BE REJECTED
-    // =====================================================
+    // =========================================
+    // TEST 4: ZERO UNITS SHOULD BE REJECTED
+    // =========================================
 
     @Test
-    void shouldRejectZeroUnits()
-            throws Exception {
+    void shouldRejectZeroUnits() throws Exception {
 
         String invalidJson = """
                 {
@@ -218,40 +207,27 @@ class DonationHistoryControllerTest {
                 }
                 """;
 
-
         mockMvc.perform(
-                        post(
-                                "/donations/{notificationId}",
-                                notificationId
-                        )
-                                .contentType(
-                                        MediaType.APPLICATION_JSON
-                                )
+                        post("/donations/{notificationId}", notificationId)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content(invalidJson)
                 )
-                .andExpect(
-                        status().isBadRequest()
+                .andExpect(status().isBadRequest());
+
+        verify(donationHistoryService, never())
+                .donate(
+                        any(UUID.class),
+                        any(DonationHistoryRequest.class),
+                        any(User.class)
                 );
-
-
-        verify(
-                donationHistoryService,
-                never()
-        ).donate(
-                any(UUID.class),
-                any(DonationHistoryRequest.class)
-        );
     }
 
-
-    // =====================================================
-    // TEST 5
-    // NEGATIVE UNITS SHOULD BE REJECTED
-    // =====================================================
+    // =========================================
+    // TEST 5: NEGATIVE UNITS SHOULD BE REJECTED
+    // =========================================
 
     @Test
-    void shouldRejectNegativeUnits()
-            throws Exception {
+    void shouldRejectNegativeUnits() throws Exception {
 
         String invalidJson = """
                 {
@@ -259,28 +235,18 @@ class DonationHistoryControllerTest {
                 }
                 """;
 
-
         mockMvc.perform(
-                        post(
-                                "/donations/{notificationId}",
-                                notificationId
-                        )
-                                .contentType(
-                                        MediaType.APPLICATION_JSON
-                                )
+                        post("/donations/{notificationId}", notificationId)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content(invalidJson)
                 )
-                .andExpect(
-                        status().isBadRequest()
+                .andExpect(status().isBadRequest());
+
+        verify(donationHistoryService, never())
+                .donate(
+                        any(UUID.class),
+                        any(DonationHistoryRequest.class),
+                        any(User.class)
                 );
-
-
-        verify(
-                donationHistoryService,
-                never()
-        ).donate(
-                any(UUID.class),
-                any(DonationHistoryRequest.class)
-        );
     }
 }

@@ -1,18 +1,20 @@
+
 package com.bloodlink.bloodlink_backend.service;
 
 import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
 import com.bloodlink.bloodlink_backend.Enum.RequestPriority;
-import com.bloodlink.bloodlink_backend.dto.EmergencyAlert;
 import com.bloodlink.bloodlink_backend.entity.BloodRequest;
 import com.bloodlink.bloodlink_backend.entity.Donor;
 import com.bloodlink.bloodlink_backend.entity.DonorMatch;
 import com.bloodlink.bloodlink_backend.entity.Hospital;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.repo.DonorMatchRepository;
 import com.bloodlink.bloodlink_backend.repo.DonorRepo;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
+
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,7 +23,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -54,283 +56,175 @@ class MatchingServiceRealtimeTest {
 
         request = new BloodRequest();
 
+        request.setId(UUID.randomUUID());
         request.setHospital(hospital);
         request.setBloodGroup(BloodGroup.O_NEGATIVE);
         request.setPriority(RequestPriority.CRITICAL);
         request.setUnitsRequired(2);
-        request.setId(UUID.randomUUID());
     }
 
-    // =====================================================
-    // HELPER
-    // =====================================================
+    // Helper method
 
     private Donor createDonor(
             BloodGroup bloodGroup,
             double latitude,
             double longitude) {
 
+        User user = new User();
+        user.setId(UUID.randomUUID());
+
         Donor donor = new Donor();
 
         donor.setId(UUID.randomUUID());
+        donor.setUser(user);
 
         donor.setBloodGroup(bloodGroup);
-
         donor.setLatitude(latitude);
         donor.setLongitude(longitude);
 
         donor.setAvailable(true);
-
         donor.setSuccessfulDonations(5);
-
         donor.setTotalRequestsAccepted(5);
-
         donor.setTotalRequestsRejected(0);
-
         donor.setBloodLinkScore(80.0);
-
         donor.setLastDonationDate(null);
 
         return donor;
     }
 
-    // =====================================================
-    // TEST 1
-    // CRITICAL REQUEST SHOULD SEND REAL-TIME ALERT
-    // =====================================================
+    private void mockMatchSaving() {
 
-    @Test
-    void shouldSendRealtimeAlertForCriticalRequest() {
-
-        Donor donor =
-                createDonor(
-                        BloodGroup.O_NEGATIVE,
-                        26.9130,
-                        75.7880
-                );
-
-        when(
-                donorRepo.findAvailableDonorsWithinRadius(
-                        anyDouble(),
-                        anyDouble(),
-                        anyDouble()
-                )
-        ).thenReturn(List.of(donor));
-
-        when(
-                donorMatchRepository.save(
-                        any(DonorMatch.class)
-                )
-        ).thenAnswer(
-                invocation ->
-                        invocation.getArgument(0)
-        );
-
-        matchingService.rankDonors(request);
-
-        verify(
-                realtimeNotificationService,
-                times(1)
-        ).sendEmergencyAlert(
-                eq(donor.getId()),
-                any(EmergencyAlert.class)
-        );
+        when(donorMatchRepository.save(any(DonorMatch.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    // =====================================================
-    // TEST 2
-    // MULTIPLE DONORS SHOULD RECEIVE ALERTS
-    // =====================================================
+    // TEST 1: Critical request should rank eligible donors
 
     @Test
-    void shouldSendAlertToAllTopEligibleDonors() {
+    void shouldRankEligibleDonorForCriticalRequest() {
 
-        Donor donor1 =
-                createDonor(
-                        BloodGroup.O_NEGATIVE,
-                        26.9130,
-                        75.7880
-                );
-
-        Donor donor2 =
-                createDonor(
-                        BloodGroup.O_NEGATIVE,
-                        26.9140,
-                        75.7890
-                );
-
-        when(
-                donorRepo.findAvailableDonorsWithinRadius(
-                        anyDouble(),
-                        anyDouble(),
-                        anyDouble()
-                )
-        ).thenReturn(
-                List.of(donor1, donor2)
+        Donor donor = createDonor(
+                BloodGroup.O_NEGATIVE,
+                26.9130,
+                75.7880
         );
 
-        when(
-                donorMatchRepository.save(
-                        any(DonorMatch.class)
-                )
-        ).thenAnswer(
-                invocation ->
-                        invocation.getArgument(0)
-        );
+        when(donorRepo.findByAvailableTrue())
+                .thenReturn(List.of(donor));
 
-        matchingService.rankDonors(request);
+        mockMatchSaving();
 
-        verify(
-                realtimeNotificationService,
-                times(2)
-        ).sendEmergencyAlert(
-                any(UUID.class),
-                any(EmergencyAlert.class)
-        );
+        List<DonorMatch> result =
+                matchingService.rankDonors(request);
 
-        verify(
-                realtimeNotificationService
-        ).sendEmergencyAlert(
-                eq(donor1.getId()),
-                any(EmergencyAlert.class)
-        );
+        assertEquals(1, result.size());
 
-        verify(
-                realtimeNotificationService
-        ).sendEmergencyAlert(
-                eq(donor2.getId()),
-                any(EmergencyAlert.class)
-        );
+        assertEquals(donor, result.get(0).getDonor());
+        assertEquals(request, result.get(0).getBloodRequest());
+        assertEquals(1, result.get(0).getRank());
+
+        verify(donorMatchRepository, times(1))
+                .save(any(DonorMatch.class));
+
+        verifyNoInteractions(realtimeNotificationService);
     }
 
-    // =====================================================
-    // TEST 3
-    // NON-CRITICAL REQUEST SHOULD NOT SEND WEBSOCKET
-    // =====================================================
+    // TEST 2: Multiple eligible donors should all be ranked
+
+    @Test
+    void shouldRankAllEligibleDonorsWithoutAutomaticAlerts() {
+
+        Donor donor1 = createDonor(
+                BloodGroup.O_NEGATIVE,
+                26.9130,
+                75.7880
+        );
+
+        Donor donor2 = createDonor(
+                BloodGroup.O_NEGATIVE,
+                26.9140,
+                75.7890
+        );
+
+        when(donorRepo.findByAvailableTrue())
+                .thenReturn(List.of(donor1, donor2));
+
+        mockMatchSaving();
+
+        List<DonorMatch> result =
+                matchingService.rankDonors(request);
+
+        assertEquals(2, result.size());
+
+        assertNotNull(result.get(0).getRank());
+        assertNotNull(result.get(1).getRank());
+
+        assertEquals(1, result.get(0).getRank());
+        assertEquals(2, result.get(1).getRank());
+
+        verify(donorMatchRepository, times(2))
+                .save(any(DonorMatch.class));
+
+        verifyNoInteractions(realtimeNotificationService);
+    }
+
+    // TEST 3: Normal request should also avoid automatic alerts
 
     @Test
     void shouldNotSendRealtimeAlertForNormalRequest() {
 
         request.setPriority(RequestPriority.HIGH);
 
-        Donor donor =
-                createDonor(
-                        BloodGroup.O_NEGATIVE,
-                        26.9130,
-                        75.7880
-                );
-
-        when(
-                donorRepo.findAvailableDonorsWithinRadius(
-                        anyDouble(),
-                        anyDouble(),
-                        anyDouble()
-                )
-        ).thenReturn(List.of(donor));
-
-        when(
-                donorMatchRepository.save(
-                        any(DonorMatch.class)
-                )
-        ).thenAnswer(
-                invocation ->
-                        invocation.getArgument(0)
+        Donor donor = createDonor(
+                BloodGroup.O_NEGATIVE,
+                26.9130,
+                75.7880
         );
 
-        matchingService.rankDonors(request);
+        when(donorRepo.findByAvailableTrue())
+                .thenReturn(List.of(donor));
 
-        verify(
-                realtimeNotificationService,
-                never()
-        ).sendEmergencyAlert(
-                any(UUID.class),
-                any(EmergencyAlert.class)
-        );
+        mockMatchSaving();
+
+        List<DonorMatch> result =
+                matchingService.rankDonors(request);
+
+        assertEquals(1, result.size());
+
+        verify(donorMatchRepository)
+                .save(any(DonorMatch.class));
+
+        verifyNoInteractions(realtimeNotificationService);
     }
 
-    // =====================================================
-    // TEST 4
-    // ALERT SHOULD CONTAIN CORRECT INFORMATION
-    // =====================================================
+    // TEST 4: Matching should calculate donor distance
 
     @Test
-    void shouldSendCorrectEmergencyAlertData() {
+    void shouldCalculateDistanceForEligibleDonor() {
 
-        Donor donor =
-                createDonor(
-                        BloodGroup.O_NEGATIVE,
-                        26.9130,
-                        75.7880
-                );
-
-        when(
-                donorRepo.findAvailableDonorsWithinRadius(
-                        anyDouble(),
-                        anyDouble(),
-                        anyDouble()
-                )
-        ).thenReturn(List.of(donor));
-
-        when(
-                donorMatchRepository.save(
-                        any(DonorMatch.class)
-                )
-        ).thenAnswer(
-                invocation ->
-                        invocation.getArgument(0)
-        );
-
-        matchingService.rankDonors(request);
-
-        ArgumentCaptor<EmergencyAlert> captor =
-                ArgumentCaptor.forClass(
-                        EmergencyAlert.class
-                );
-
-        verify(
-                realtimeNotificationService
-        ).sendEmergencyAlert(
-                eq(donor.getId()),
-                captor.capture()
-        );
-
-        EmergencyAlert alert =
-                captor.getValue();
-
-        assertNotNull(alert);
-
-        assertEquals(
-                request.getId(),
-                alert.getRequestId()
-        );
-
-        assertEquals(
+        Donor donor = createDonor(
                 BloodGroup.O_NEGATIVE,
-                alert.getBloodGroup()
+                26.9130,
+                75.7880
         );
 
-        assertEquals(
-                "City Hospital",
-                alert.getHospitalName()
-        );
+        when(donorRepo.findByAvailableTrue())
+                .thenReturn(List.of(donor));
 
-        assertEquals(
-                "Jaipur",
-                alert.getCity()
-        );
+        mockMatchSaving();
 
-        assertEquals(
-                2,
-                alert.getUnitsRequired()
-        );
+        List<DonorMatch> result =
+                matchingService.rankDonors(request);
 
-        assertEquals(
-                RequestPriority.CRITICAL,
-                alert.getPriority()
-        );
+        assertEquals(1, result.size());
 
-        assertNotNull(
-                alert.getDistanceKm()
-        );
+        assertNotNull(result.get(0).getDistanceKm());
+
+        assertTrue(result.get(0).getDistanceKm() >= 0);
+
+        assertEquals(donor, result.get(0).getDonor());
+        assertEquals(request, result.get(0).getBloodRequest());
+
+        verifyNoInteractions(realtimeNotificationService);
     }
 }
