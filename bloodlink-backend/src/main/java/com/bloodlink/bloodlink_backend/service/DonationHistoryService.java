@@ -14,4 +14,5 @@ public interface DonationHistoryService {
     List<DonationHistoryResponse> getAllDonations(User requester);
 
     DonationHistoryResponse getDonation(UUID donationId, User requester);
+
 }

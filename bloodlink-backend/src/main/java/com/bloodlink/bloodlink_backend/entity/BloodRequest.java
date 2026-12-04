@@ -1,4 +1,3 @@
-
 package com.bloodlink.bloodlink_backend.entity;
 
 import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
@@ -40,9 +39,17 @@ public class BloodRequest {
     @Column(nullable = false)
     private String patientName;
 
-    @ManyToOne
-    @JoinColumn(name = "hospital_id", nullable = false)
+    // Registered hospital, optional for manual entries
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "hospital_id", nullable = true)
     private Hospital hospital;
+
+    // Manually entered hospital / clinic details
+    @Column(name = "manual_hospital_name", length = 150)
+    private String manualHospitalName;
+
+    @Column(name = "manual_hospital_address", length = 500)
+    private String manualHospitalAddress;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -67,6 +74,7 @@ public class BloodRequest {
     private LocalDateTime requiredBefore;
 
     private Integer fulfilledUnits;
+
     private Integer remainingUnits;
 
     @CreationTimestamp

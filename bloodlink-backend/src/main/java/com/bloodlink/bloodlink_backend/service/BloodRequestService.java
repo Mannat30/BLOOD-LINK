@@ -1,4 +1,3 @@
-
 package com.bloodlink.bloodlink_backend.service;
 
 import com.bloodlink.bloodlink_backend.dto.BloodRequestDto;
@@ -21,6 +20,8 @@ public interface BloodRequestService {
     );
 
     List<BloodResponse> getPendingRequests(User requester);
+
+    List<BloodResponse> getHospitalRequests(User requester);
 
     BloodResponse cancelRequest(
             UUID requestId,
