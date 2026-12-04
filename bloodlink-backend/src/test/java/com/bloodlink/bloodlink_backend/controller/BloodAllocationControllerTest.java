@@ -1,7 +1,11 @@
+
 package com.bloodlink.bloodlink_backend.controller;
 
+import com.bloodlink.bloodlink_backend.Enum.Role;
+import com.bloodlink.bloodlink_backend.Enum.Userstatus;
 import com.bloodlink.bloodlink_backend.dto.BloodAllocationRequest;
 import com.bloodlink.bloodlink_backend.dto.BloodAllocationResponse;
+import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.exception.GlobalExceptionHandler;
 import com.bloodlink.bloodlink_backend.service.BloodAllocationService;
 
@@ -13,10 +17,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 
 import java.util.List;
 import java.util.UUID;
@@ -31,7 +41,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-
 @ExtendWith(MockitoExtension.class)
 class BloodAllocationControllerTest {
 
@@ -44,15 +53,11 @@ class BloodAllocationControllerTest {
     private MockMvc mockMvc;
 
     private UUID donationId;
-
     private UUID allocationId;
 
+    private User hospitalUser;
+
     private LocalValidatorFactoryBean validator;
-
-
-    // =====================================================
-    // SETUP
-    // =====================================================
 
     @BeforeEach
     void setUp() {
@@ -60,28 +65,47 @@ class BloodAllocationControllerTest {
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
 
+        hospitalUser = new User();
+        hospitalUser.setId(UUID.randomUUID());
+        hospitalUser.setName("Test Hospital");
+        hospitalUser.setEmail("hospital@test.com");
+        hospitalUser.setRole(Role.HOSPITAL);
+        hospitalUser.setStatus(Userstatus.ACTIVE);
+
+        HandlerMethodArgumentResolver principalResolver =
+                new HandlerMethodArgumentResolver() {
+
+                    @Override
+                    public boolean supportsParameter(MethodParameter parameter) {
+                        return parameter.hasParameterAnnotation(
+                                AuthenticationPrincipal.class
+                        );
+                    }
+
+                    @Override
+                    public Object resolveArgument(
+                            MethodParameter parameter,
+                            ModelAndViewContainer mavContainer,
+                            NativeWebRequest webRequest,
+                            WebDataBinderFactory binderFactory
+                    ) {
+                        return hospitalUser;
+                    }
+                };
+
         mockMvc = MockMvcBuilders
                 .standaloneSetup(bloodAllocationController)
-                .setControllerAdvice(
-                        new GlobalExceptionHandler()
-                )
+                .setControllerAdvice(new GlobalExceptionHandler())
                 .setValidator(validator)
+                .setCustomArgumentResolvers(principalResolver)
                 .build();
 
         donationId = UUID.randomUUID();
-
         allocationId = UUID.randomUUID();
     }
 
-
-    // =====================================================
-    // TEST 1
-    // ALLOCATE BLOOD
-    // =====================================================
-
     @Test
-    void shouldAllocateBlood()
-            throws Exception {
+    void shouldAllocateBlood() throws Exception {
 
         BloodAllocationResponse response =
                 mock(BloodAllocationResponse.class);
@@ -89,10 +113,10 @@ class BloodAllocationControllerTest {
         when(
                 bloodAllocationService.allocateBlood(
                         eq(donationId),
-                        any(BloodAllocationRequest.class)
+                        any(BloodAllocationRequest.class),
+                        eq(hospitalUser)
                 )
         ).thenReturn(response);
-
 
         String requestJson = """
                 {
@@ -100,40 +124,23 @@ class BloodAllocationControllerTest {
                 }
                 """;
 
-
         mockMvc.perform(
-                        post(
-                                "/blood-allocation/{donationId}",
-                                donationId
-                        )
-                                .contentType(
-                                        MediaType.APPLICATION_JSON
-                                )
+                        post("/blood-allocation/{donationId}", donationId)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestJson)
                 )
-                .andExpect(
-                        status().isOk()
+                .andExpect(status().isOk());
+
+        verify(bloodAllocationService, times(1))
+                .allocateBlood(
+                        eq(donationId),
+                        any(BloodAllocationRequest.class),
+                        eq(hospitalUser)
                 );
-
-
-        verify(
-                bloodAllocationService,
-                times(1)
-        ).allocateBlood(
-                eq(donationId),
-                any(BloodAllocationRequest.class)
-        );
     }
 
-
-    // =====================================================
-    // TEST 2
-    // GET ALL ALLOCATIONS
-    // =====================================================
-
     @Test
-    void shouldGetAllAllocations()
-            throws Exception {
+    void shouldGetAllAllocations() throws Exception {
 
         BloodAllocationResponse response1 =
                 mock(BloodAllocationResponse.class);
@@ -141,78 +148,42 @@ class BloodAllocationControllerTest {
         BloodAllocationResponse response2 =
                 mock(BloodAllocationResponse.class);
 
-
         when(
-                bloodAllocationService.getAllAllocations()
-        ).thenReturn(
-                List.of(response1, response2)
-        );
+                bloodAllocationService.getAllAllocations(hospitalUser)
+        ).thenReturn(List.of(response1, response2));
 
+        mockMvc.perform(get("/blood-allocation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
 
-        mockMvc.perform(
-                        get("/blood-allocation")
-                )
-                .andExpect(
-                        status().isOk()
-                )
-                .andExpect(
-                        jsonPath("$.length()").value(2)
-                );
-
-
-        verify(
-                bloodAllocationService,
-                times(1)
-        ).getAllAllocations();
+        verify(bloodAllocationService, times(1))
+                .getAllAllocations(hospitalUser);
     }
 
-
-    // =====================================================
-    // TEST 3
-    // GET ONE ALLOCATION
-    // =====================================================
-
     @Test
-    void shouldGetOneAllocation()
-            throws Exception {
+    void shouldGetOneAllocation() throws Exception {
 
         BloodAllocationResponse response =
                 mock(BloodAllocationResponse.class);
 
-
         when(
                 bloodAllocationService.getAllocation(
-                        allocationId
+                        allocationId,
+                        hospitalUser
                 )
         ).thenReturn(response);
 
-
         mockMvc.perform(
-                        get(
-                                "/blood-allocation/{id}",
-                                allocationId
-                        )
+                        get("/blood-allocation/{id}", allocationId)
                 )
-                .andExpect(
-                        status().isOk()
-                );
+                .andExpect(status().isOk());
 
-
-        verify(
-                bloodAllocationService,
-                times(1)
-        ).getAllocation(allocationId);
+        verify(bloodAllocationService, times(1))
+                .getAllocation(allocationId, hospitalUser);
     }
 
-
-    // =====================================================
-    // TEST 4
-    // ZERO UNITS SHOULD BE REJECTED
-    // =====================================================
-
     @Test
-    void shouldRejectZeroUnits()
-            throws Exception {
+    void shouldRejectZeroUnits() throws Exception {
 
         String invalidJson = """
                 {
@@ -220,40 +191,23 @@ class BloodAllocationControllerTest {
                 }
                 """;
 
-
         mockMvc.perform(
-                        post(
-                                "/blood-allocation/{donationId}",
-                                donationId
-                        )
-                                .contentType(
-                                        MediaType.APPLICATION_JSON
-                                )
+                        post("/blood-allocation/{donationId}", donationId)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content(invalidJson)
                 )
-                .andExpect(
-                        status().isBadRequest()
+                .andExpect(status().isBadRequest());
+
+        verify(bloodAllocationService, never())
+                .allocateBlood(
+                        any(UUID.class),
+                        any(BloodAllocationRequest.class),
+                        any(User.class)
                 );
-
-
-        verify(
-                bloodAllocationService,
-                never()
-        ).allocateBlood(
-                any(UUID.class),
-                any(BloodAllocationRequest.class)
-        );
     }
 
-
-    // =====================================================
-    // TEST 5
-    // NULL UNITS SHOULD BE REJECTED
-    // =====================================================
-
     @Test
-    void shouldRejectNullUnits()
-            throws Exception {
+    void shouldRejectNullUnits() throws Exception {
 
         String invalidJson = """
                 {
@@ -261,28 +215,18 @@ class BloodAllocationControllerTest {
                 }
                 """;
 
-
         mockMvc.perform(
-                        post(
-                                "/blood-allocation/{donationId}",
-                                donationId
-                        )
-                                .contentType(
-                                        MediaType.APPLICATION_JSON
-                                )
+                        post("/blood-allocation/{donationId}", donationId)
+                                .contentType(MediaType.APPLICATION_JSON)
                                 .content(invalidJson)
                 )
-                .andExpect(
-                        status().isBadRequest()
+                .andExpect(status().isBadRequest());
+
+        verify(bloodAllocationService, never())
+                .allocateBlood(
+                        any(UUID.class),
+                        any(BloodAllocationRequest.class),
+                        any(User.class)
                 );
-
-
-        verify(
-                bloodAllocationService,
-                never()
-        ).allocateBlood(
-                any(UUID.class),
-                any(BloodAllocationRequest.class)
-        );
     }
 }

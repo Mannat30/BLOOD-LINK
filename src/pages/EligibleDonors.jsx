@@ -1,159 +1,230 @@
-import React, { useState, useEffect } from 'react'
+
+import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { matchingService } from '../services/apiService'
 import { toast } from 'react-toastify'
-import { HiUser, HiHeart, HiLocationMarker, HiCheck, HiX, HiArrowLeft } from 'react-icons/hi'
+
+import {
+    HiArrowLeft,
+    HiUser,
+    HiRefresh,
+    HiExclamation,
+    HiLocationMarker,
+    HiHeart,
+    HiCheckCircle
+} from 'react-icons/hi'
 
 const EligibleDonors = () => {
-  const { requestId } = useParams()
-  const [donors, setDonors] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const navigate = useNavigate()
+    const { id } = useParams()
+    const navigate = useNavigate()
 
-  useEffect(() => {
-    fetchEligibleDonors()
-  }, [requestId])
+    const [donors, setDonors] = useState([])
+    const [loading, setLoading] = useState(true)
 
-  const fetchEligibleDonors = async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await matchingService.findEligibleDonors(requestId)
-      setDonors(response.data)
-    } catch (err) {
-      setError('Failed to fetch eligible donors')
-      console.error('Error fetching donors:', err)
-    } finally {
-      setLoading(false)
+    useEffect(() => {
+        if (id) {
+            fetchEligibleDonors()
+        } else {
+            setLoading(false)
+            setDonors([])
+        }
+    }, [id])
+
+    const fetchEligibleDonors = async () => {
+        setLoading(true)
+
+        try {
+            const response =
+                await matchingService.findEligibleDonors(id)
+
+            const data = Array.isArray(response.data)
+                ? response.data
+                : []
+
+            setDonors(data)
+
+            if (data.length === 0) {
+                toast.info('No eligible donors found')
+            }
+        } catch (error) {
+            console.error('Eligible donors error:', error)
+            console.error('API response:', error.response?.data)
+
+            toast.error(
+                error.response?.data?.message ||
+                'Failed to load eligible donors'
+            )
+
+            setDonors([])
+        } finally {
+            setLoading(false)
+        }
     }
-  }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-xl font-bold text-red-600 mb-4">Error Loading Donors</h2>
-          <p className="text-gray-600">{error}</p>
-          <button 
-            onClick={fetchEligibleDonors}
-            className="mt-4 px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto p-6">
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center">
-            <button 
-              onClick={() => navigate('/blood-requests')}
-              className="mr-4 p-2 text-gray-600 hover:text-blue-600"
-            >
-              <HiArrowLeft className="text-xl" />
-            </button>
-            <h1 className="text-2xl font-bold text-gray-900">Eligible Donors</h1>
-          </div>
-          <button 
-            onClick={() => navigate(`/matching/rank/${requestId}`)}
-            className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-          >
-            View Ranked Donors
-          </button>
-        </div>
-
-        <div className="bg-white rounded-lg shadow p-6">
-          {donors.length === 0 ? (
-            <div className="text-center py-12">
-              <HiUser className="text-4xl text-gray-300 mb-4" />
-              <h2 className="text-xl font-bold text-gray-600 mb-2">No Eligible Donors Found</h2>
-              <p className="text-gray-500">No donors match the criteria for this request.</p>
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-gray-50">
+                <div className="text-center">
+                    <HiRefresh className="animate-spin text-4xl text-red-600 mx-auto mb-3" />
+                    <p className="text-gray-600">
+                        Finding eligible donors...
+                    </p>
+                </div>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Name
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Blood Group
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      City
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Availability
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {donors.map((donor) => (
-                    <tr key={donor.id || donor.userId}>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="flex-shrink-0 h-10 w-10 bg-gray-200 rounded-full flex items-center justify-center">
-                            <HiUser className="text-gray-600" />
-                          </div>
-                          <div className="ml-4">
-                            <div className="text-sm font-medium text-gray-900">
-                              {donor.name || 'N/A'}
-                            </div>
-                          </div>
+        )
+    }
+
+    return (
+        <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+            <div className="max-w-5xl mx-auto">
+
+                {/* HEADER */}
+
+                <div className="flex items-center gap-4 mb-8">
+                    <button
+                        onClick={() => navigate(-1)}
+                        className="p-3 bg-white rounded-lg shadow-sm hover:bg-gray-100"
+                    >
+                        <HiArrowLeft className="text-xl text-gray-700" />
+                    </button>
+
+                    <div>
+                        <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
+                            Eligible Donors
+                        </h1>
+
+                        <p className="text-gray-500 mt-1">
+                            Donors compatible with this blood request
+                        </p>
+                    </div>
+                </div>
+
+                {/* SUMMARY */}
+
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-6">
+                    <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
+                            <HiHeart className="text-red-600 text-2xl" />
                         </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="px-2 inline-flex text-xs font-medium rounded-full bg-blue-100 text-blue-800">
-                          {donor.bloodGroup?.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {donor.city || 'N/A'}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-2 inline-flex text-xs font-medium rounded-full ${
-                          donor.available 
-                            ? 'bg-green-100 text-green-800' 
-                            : 'bg-red-100 text-red-800'
-                        }`}>
-                          {donor.available ? 'Available' : 'Unavailable'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        <button 
-                          onClick={() => navigate(`/donor/${donor.id || donor.userId}`)}
-                          className="text-blue-600 hover:text-blue-800"
+
+                        <div>
+                            <p className="text-gray-500 text-sm">
+                                Total eligible donors
+                            </p>
+
+                            <h2 className="text-2xl font-bold text-gray-900">
+                                {donors.length}
+                            </h2>
+                        </div>
+                    </div>
+                </div>
+
+                {/* EMPTY STATE */}
+
+                {donors.length === 0 ? (
+                    <div className="bg-white rounded-xl shadow-sm p-10 text-center">
+                        <HiExclamation className="text-5xl text-gray-300 mx-auto mb-4" />
+
+                        <h2 className="text-xl font-semibold text-gray-800 mb-2">
+                            No Eligible Donors Found
+                        </h2>
+
+                        <p className="text-gray-500 mb-6">
+                            No donors currently match this blood request.
+                        </p>
+
+                        <button
+                            onClick={fetchEligibleDonors}
+                            className="px-5 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700"
                         >
-                          View Details
+                            Try Again
                         </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    </div>
+                ) : (
+
+                    /* DONOR LIST */
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        {donors.map((donor, index) => {
+                            const donorId = donor.id || donor.donorId || index
+
+                            return (
+                                <div
+                                    key={donorId}
+                                    className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 hover:shadow-md transition"
+                                >
+                                    <div className="flex items-center justify-between mb-4">
+
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center">
+                                                <HiUser className="text-red-600 text-2xl" />
+                                            </div>
+
+                                            <div>
+                                                <h3 className="font-bold text-gray-900">
+                                                    {donor.fullName ||
+                                                        donor.name ||
+                                                        donor.user?.name ||
+                                                        'Donor'}
+                                                </h3>
+
+                                                <p className="text-sm text-gray-500">
+                                                    Eligible Donor
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <HiCheckCircle className="text-green-500 text-2xl" />
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+
+                                        <div className="bg-red-50 rounded-lg p-3">
+                                            <p className="text-xs text-gray-500">
+                                                Blood Group
+                                            </p>
+
+                                            <p className="font-bold text-red-700 text-lg">
+                                                {donor.bloodGroup || 'N/A'}
+                                            </p>
+                                        </div>
+
+                                        <div className="bg-gray-50 rounded-lg p-3">
+                                            <p className="text-xs text-gray-500">
+                                                Availability
+                                            </p>
+
+                                            <p className="font-semibold text-gray-800">
+                                                {donor.available === true
+                                                    ? 'Available'
+                                                    : donor.available === false
+                                                        ? 'Unavailable'
+                                                        : 'Eligible'}
+                                            </p>
+                                        </div>
+
+                                    </div>
+
+                                    {(donor.distanceKm != null ||
+                                        donor.distance != null) && (
+                                        <div className="flex items-center gap-2 mt-4 text-sm text-gray-600">
+                                            <HiLocationMarker className="text-red-500" />
+
+                                            {donor.distanceKm ??
+                                                donor.distance}{' '}
+                                            km away
+                                        </div>
+                                    )}
+
+                                </div>
+                            )
+                        })}
+                    </div>
+                )}
+
             </div>
-          )}
         </div>
-      </div>
-    </div>
-  )
+    )
 }
 
 export default EligibleDonors

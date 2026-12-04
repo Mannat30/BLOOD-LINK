@@ -1,4 +1,3 @@
-
 package com.bloodlink.bloodlink_backend.dto;
 
 import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
@@ -24,8 +23,15 @@ public class BloodRequestDto {
     @Size(max = 100)
     private String patientName;
 
-    @NotNull
+    // Registered hospital selection (optional)
     private UUID hospitalId;
+
+    // Manual hospital / clinic details (optional as a pair)
+    @Size(max = 150)
+    private String manualHospitalName;
+
+    @Size(max = 500)
+    private String manualHospitalAddress;
 
     @NotNull
     private BloodGroup bloodGroup;

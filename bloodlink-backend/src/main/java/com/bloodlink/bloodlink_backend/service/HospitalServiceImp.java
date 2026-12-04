@@ -1,3 +1,4 @@
+
 package com.bloodlink.bloodlink_backend.service;
 
 import com.bloodlink.bloodlink_backend.Enum.Role;
@@ -7,6 +8,7 @@ import com.bloodlink.bloodlink_backend.entity.Hospital;
 import com.bloodlink.bloodlink_backend.entity.User;
 import com.bloodlink.bloodlink_backend.repo.HospitalRepository;
 import com.bloodlink.bloodlink_backend.repo.Userrepo;
+
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -18,36 +20,47 @@ public class HospitalServiceImp implements HospitalService {
     private final HospitalRepository hospitalRepository;
     private final Userrepo userRepository;
 
-    public HospitalServiceImp(HospitalRepository hospitalRepository,
-                               Userrepo userRepository) {
+    public HospitalServiceImp(
+            HospitalRepository hospitalRepository,
+            Userrepo userRepository) {
+
         this.hospitalRepository = hospitalRepository;
         this.userRepository = userRepository;
     }
 
+    // CREATE HOSPITAL PROFILE
     @Override
-    public HospitalResponse createProfile(UUID userId,
-                                          HospitalRequest request) {
+    public HospitalResponse createProfile(
+            UUID userId,
+            HospitalRequest request) {
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() ->
+                        new RuntimeException("User not found"));
 
         if (user.getRole() != Role.HOSPITAL) {
-            throw new RuntimeException("Only hospitals can create profile");
+            throw new RuntimeException(
+                    "Only hospitals can create profile");
         }
 
         if (hospitalRepository.existsByUser(user)) {
-            throw new RuntimeException("Hospital profile already exists");
+            throw new RuntimeException(
+                    "Hospital profile already exists");
         }
 
-        if (hospitalRepository.existsByRegistrationNumber(request.getRegistrationNumber())) {
-            throw new RuntimeException("Registration number already exists");
+        if (hospitalRepository.existsByRegistrationNumber(
+                request.getRegistrationNumber())) {
+
+            throw new RuntimeException(
+                    "Registration number already exists");
         }
 
         Hospital hospital = new Hospital();
 
         hospital.setUser(user);
         hospital.setHospitalName(request.getHospitalName());
-        hospital.setRegistrationNumber(request.getRegistrationNumber());
+        hospital.setRegistrationNumber(
+                request.getRegistrationNumber());
         hospital.setContactPerson(request.getContactPerson());
         hospital.setContactPhone(request.getContactPhone());
         hospital.setCity(request.getCity());
@@ -57,42 +70,40 @@ public class HospitalServiceImp implements HospitalService {
         hospital.setLongitude(request.getLongitude());
         hospital.setVerified(false);
 
-        hospitalRepository.save(hospital);
+        Hospital savedHospital =
+                hospitalRepository.save(hospital);
 
-        return new HospitalResponse(
-                hospital.getId(),
-                hospital.getHospitalName(),
-                hospital.getCity(),
-                hospital.getVerified()
-        );
+        return mapToResponse(savedHospital);
     }
 
+    // GET LOGGED-IN HOSPITAL PROFILE
     @Override
     public HospitalResponse getProfile(UUID userId) {
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() ->
+                        new RuntimeException("User not found"));
 
         Hospital hospital = hospitalRepository.findByUser(user)
-                .orElseThrow(() -> new RuntimeException("Hospital not found"));
+                .orElseThrow(() ->
+                        new RuntimeException("Hospital not found"));
 
-        return new HospitalResponse(
-                hospital.getId(),
-                hospital.getHospitalName(),
-                hospital.getCity(),
-                hospital.getVerified()
-        );
+        return mapToResponse(hospital);
     }
 
+    // UPDATE HOSPITAL PROFILE
     @Override
-    public HospitalResponse updateProfile(UUID userId,
-                                          HospitalRequest request) {
+    public HospitalResponse updateProfile(
+            UUID userId,
+            HospitalRequest request) {
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() ->
+                        new RuntimeException("User not found"));
 
         Hospital hospital = hospitalRepository.findByUser(user)
-                .orElseThrow(() -> new RuntimeException("Hospital not found"));
+                .orElseThrow(() ->
+                        new RuntimeException("Hospital not found"));
 
         hospital.setHospitalName(request.getHospitalName());
         hospital.setContactPerson(request.getContactPerson());
@@ -103,25 +114,31 @@ public class HospitalServiceImp implements HospitalService {
         hospital.setLatitude(request.getLatitude());
         hospital.setLongitude(request.getLongitude());
 
-        hospitalRepository.save(hospital);
+        Hospital updatedHospital =
+                hospitalRepository.save(hospital);
 
-        return new HospitalResponse(
-                hospital.getId(),
-                hospital.getHospitalName(),
-                hospital.getCity(),
-                hospital.getVerified()
-        );
-    }@Override
+        return mapToResponse(updatedHospital);
+    }
+
+    // GET ALL HOSPITALS
+    @Override
     public List<HospitalResponse> getAllHospitals() {
 
         return hospitalRepository.findAll()
                 .stream()
-                .map(hospital -> new HospitalResponse(
-                        hospital.getId(),
-                        hospital.getHospitalName(),
-                        hospital.getCity(),
-                        hospital.getVerified()
-                ))
+                .map(this::mapToResponse)
                 .toList();
+    }
+
+    // COMMON RESPONSE MAPPER
+    private HospitalResponse mapToResponse(Hospital hospital) {
+
+        return new HospitalResponse(
+                hospital.getId(),
+                hospital.getUser().getId(),
+                hospital.getHospitalName(),
+                hospital.getCity(),
+                hospital.getVerified()
+        );
     }
 }

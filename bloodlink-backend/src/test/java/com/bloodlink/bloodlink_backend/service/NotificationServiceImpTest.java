@@ -2,8 +2,10 @@
 package com.bloodlink.bloodlink_backend.service;
 
 import com.bloodlink.bloodlink_backend.Enum.BloodGroup;
+import com.bloodlink.bloodlink_backend.Enum.DonorMatchStatus;
 import com.bloodlink.bloodlink_backend.Enum.NotificationStatus;
 import com.bloodlink.bloodlink_backend.Enum.RequestPriority;
+import com.bloodlink.bloodlink_backend.Enum.RequestStatus;
 import com.bloodlink.bloodlink_backend.Enum.Role;
 import com.bloodlink.bloodlink_backend.entity.BloodRequest;
 import com.bloodlink.bloodlink_backend.entity.Donor;
@@ -60,7 +62,7 @@ class NotificationServiceImplTest {
         notificationId = UUID.randomUUID();
         donorUserId = UUID.randomUUID();
 
-        // Authenticated donor
+        // Authenticated donor / request creator
         donorUser = mock(User.class);
 
         lenient().when(donorUser.getId()).thenReturn(donorUserId);
@@ -78,6 +80,10 @@ class NotificationServiceImplTest {
         bloodRequest.setUnitsRequired(2);
         bloodRequest.setPriority(RequestPriority.HIGH);
 
+        // Important: authenticated user is the request creator
+        bloodRequest.setRequester(donorUser);
+        bloodRequest.setStatus(RequestStatus.PENDING);
+
         // Donor
         Donor donor = mock(Donor.class);
         lenient().when(donor.getUser()).thenReturn(donorUser);
@@ -89,6 +95,7 @@ class NotificationServiceImplTest {
         donorMatch.setDonor(donor);
         donorMatch.setNotificationSent(false);
         donorMatch.setAccepted(false);
+        donorMatch.setApplicationStatus(DonorMatchStatus.PENDING);
 
         // Notification
         notification = new Notification();
@@ -244,6 +251,7 @@ class NotificationServiceImplTest {
 
         notification.setStatus(NotificationStatus.SENT);
         donorMatch.setAccepted(false);
+        donorMatch.setApplicationStatus(DonorMatchStatus.PENDING);
 
         when(notificationRepository
                 .findByIdAndRecipientUser_Id(notificationId, donorUserId))
@@ -267,13 +275,19 @@ class NotificationServiceImplTest {
 
         assertTrue(donorMatch.getAccepted());
 
+        assertEquals(
+                DonorMatchStatus.ACCEPTED,
+                donorMatch.getApplicationStatus()
+        );
+
         assertNotNull(donorMatch.getRespondedAt());
 
         verify(donorMatchRepository, times(1))
                 .save(donorMatch);
 
-        verify(notificationRepository, times(1))
-                .save(notification);
+        // Saves the updated notification and donor response notification
+        verify(notificationRepository, times(2))
+                .save(any(Notification.class));
     }
 
     // TEST 7: ACCEPT REQUEST - NOT FOUND
@@ -312,6 +326,7 @@ class NotificationServiceImplTest {
 
         notification.setStatus(NotificationStatus.SENT);
         donorMatch.setAccepted(false);
+        donorMatch.setApplicationStatus(DonorMatchStatus.PENDING);
 
         when(notificationRepository
                 .findByIdAndRecipientUser_Id(notificationId, donorUserId))
@@ -335,13 +350,19 @@ class NotificationServiceImplTest {
 
         assertFalse(donorMatch.getAccepted());
 
+        assertEquals(
+                DonorMatchStatus.REJECTED,
+                donorMatch.getApplicationStatus()
+        );
+
         assertNotNull(donorMatch.getRespondedAt());
 
         verify(donorMatchRepository, times(1))
                 .save(donorMatch);
 
-        verify(notificationRepository, times(1))
-                .save(notification);
+        // Saves the updated notification and donor response notification
+        verify(notificationRepository, times(2))
+                .save(any(Notification.class));
     }
 
     // TEST 9: REJECT REQUEST - NOT FOUND

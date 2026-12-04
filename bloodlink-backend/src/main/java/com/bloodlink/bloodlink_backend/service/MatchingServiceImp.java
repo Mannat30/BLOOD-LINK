@@ -1,16 +1,17 @@
+
 package com.bloodlink.bloodlink_backend.service;
 
-import com.bloodlink.bloodlink_backend.Enum.RequestPriority;
-import com.bloodlink.bloodlink_backend.dto.EmergencyAlert;
+import com.bloodlink.bloodlink_backend.Enum.DonorMatchStatus;
 import com.bloodlink.bloodlink_backend.entity.BloodRequest;
 import com.bloodlink.bloodlink_backend.entity.Donor;
 import com.bloodlink.bloodlink_backend.entity.DonorMatch;
 import com.bloodlink.bloodlink_backend.repo.DonorMatchRepository;
 import com.bloodlink.bloodlink_backend.repo.DonorRepo;
 import com.bloodlink.bloodlink_backend.util.BloodCompatibilityUtil;
-import com.bloodlink.bloodlink_backend.util.DistanceCalculator;
 import com.bloodlink.bloodlink_backend.util.ScoreCalculator;
+
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -23,78 +24,28 @@ public class MatchingServiceImp implements MatchingService {
 
     private final DonorRepo donorRepo;
     private final DonorMatchRepository donorMatchRepository;
-    private final RealtimeNotificationService realtimeNotificationService;
 
     public MatchingServiceImp(
             DonorRepo donorRepo,
-            DonorMatchRepository donorMatchRepository,
-            RealtimeNotificationService realtimeNotificationService) {
+            DonorMatchRepository donorMatchRepository) {
 
         this.donorRepo = donorRepo;
         this.donorMatchRepository = donorMatchRepository;
-        this.realtimeNotificationService =
-                realtimeNotificationService;
     }
-
-
-    // =====================================================
-    // DETERMINE SEARCH RADIUS
-    // =====================================================
-
-    private double getSearchRadius(BloodRequest request) {
-
-        if (request.getPriority() == null) {
-            return 50.0;
-        }
-
-        return switch (request.getPriority()) {
-
-            case CRITICAL -> 10.0;
-
-            case HIGH -> 25.0;
-
-            default -> 50.0;
-        };
-    }
-
 
     // =====================================================
     // FIND ELIGIBLE DONORS
     // =====================================================
 
     @Override
-    public List<Donor> findEligibleDonors(
-            BloodRequest request) {
+    public List<Donor> findEligibleDonors(BloodRequest request) {
 
-        double hospitalLatitude =
-                request.getHospital().getLatitude();
+        List<Donor> donors = donorRepo.findByAvailableTrue();
 
-        double hospitalLongitude =
-                request.getHospital().getLongitude();
-
-
-        double radiusKm =
-                getSearchRadius(request);
-
-        double radiusMeters =
-                radiusKm * 1000;
-
-
-        List<Donor> donors =
-                donorRepo.findAvailableDonorsWithinRadius(
-                        hospitalLatitude,
-                        hospitalLongitude,
-                        radiusMeters
-                );
-
-
-        List<Donor> eligibleDonors =
-                new ArrayList<>();
-
+        List<Donor> eligibleDonors = new ArrayList<>();
 
         for (Donor donor : donors) {
 
-            // Blood compatibility
             if (!BloodCompatibilityUtil.isCompatible(
                     donor.getBloodGroup(),
                     request.getBloodGroup())) {
@@ -102,93 +53,65 @@ public class MatchingServiceImp implements MatchingService {
                 continue;
             }
 
-
-            // 90-day donation rule
+            // Check 90-day donation gap
             if (donor.getLastDonationDate() != null) {
 
-                long days =
-                        ChronoUnit.DAYS.between(
-                                donor.getLastDonationDate(),
-                                LocalDate.now()
-                        );
+                long days = ChronoUnit.DAYS.between(
+                        donor.getLastDonationDate(),
+                        LocalDate.now()
+                );
 
                 if (days < 90) {
                     continue;
                 }
             }
 
-
             eligibleDonors.add(donor);
         }
-
 
         return eligibleDonors;
     }
 
-
     // =====================================================
     // RANK DONORS
+    // NO AUTOMATIC NOTIFICATION
     // =====================================================
 
     @Override
-    public List<DonorMatch> rankDonors(
-            BloodRequest request) {
+    @Transactional
+    public List<DonorMatch> rankDonors(BloodRequest request) {
 
-        // =================================================
-        // 1. GET ELIGIBLE DONORS
-        // =================================================
+        if (request == null || request.getId() == null) {
+            throw new IllegalArgumentException(
+                    "Blood request is required for donor matching"
+            );
+        }
 
-        List<Donor> eligibleDonors =
-                findEligibleDonors(request);
+        List<Donor> eligibleDonors = findEligibleDonors(request);
 
-        List<DonorMatch> matches =
-                new ArrayList<>();
-
-
-        // =================================================
-        // 2. CALCULATE SCORE
-        // =================================================
+        List<DonorMatch> matches = new ArrayList<>();
 
         for (Donor donor : eligibleDonors) {
 
-            // =============================================
-            // DISTANCE
-            // =============================================
+            // Calculate actual distance
+            Double distance = null;
 
-            double distance =
-                    DistanceCalculator.calculateDistance(
+            if (request.getHospital() != null) {
 
-                            donor.getLatitude(),
-                            donor.getLongitude(),
+                distance = calculateDistanceKm(
+                        donor.getLatitude(),
+                        donor.getLongitude(),
+                        request.getHospital().getLatitude(),
+                        request.getHospital().getLongitude()
+                );
+            }
 
-                            request.getHospital().getLatitude(),
-                            request.getHospital().getLongitude()
-                    );
-
-
-            // =============================================
-            // COMPATIBILITY
-            // =============================================
-
-            double compatibilityScore =
-                    35.0;
-
-
-            // =============================================
-            // AVAILABILITY
-            // =============================================
+            double compatibilityScore = 35.0;
 
             double availabilityScore =
-                    Boolean.TRUE.equals(
-                            donor.getAvailable()
-                    )
+                    Boolean.TRUE.equals(donor.getAvailable())
                             ? 15.0
                             : 0.0;
-
-
-            // =============================================
-            // DONATION HISTORY
-            // =============================================
 
             int successfulDonations =
                     donor.getSuccessfulDonations() == null
@@ -199,11 +122,6 @@ public class MatchingServiceImp implements MatchingService {
                     ScoreCalculator.calculateDonationHistoryScore(
                             successfulDonations
                     );
-
-
-            // =============================================
-            // RELIABILITY
-            // =============================================
 
             int accepted =
                     donor.getTotalRequestsAccepted() == null
@@ -221,198 +139,168 @@ public class MatchingServiceImp implements MatchingService {
                             rejected
                     );
 
-
-            // =============================================
-            // BLOODLINK SCORE
-            // =============================================
-
             double bloodLinkScore =
                     donor.getBloodLinkScore() == null
                             ? 0.0
                             : donor.getBloodLinkScore();
 
-
-            // =============================================
-            // FINAL SCORE
-            // =============================================
+            double distanceForScoring =
+                    distance == null ? Double.MAX_VALUE : distance;
 
             double finalScore =
                     ScoreCalculator.calculateScore(
-
-                            distance,
-
+                            distanceForScoring,
                             compatibilityScore,
-
                             availabilityScore,
-
                             donationHistoryScore,
-
                             reliabilityScore,
-
                             bloodLinkScore,
-
                             request.getPriority()
                     );
 
-
-            // =============================================
-            // CREATE MATCH
-            // =============================================
-
+            // Reuse existing match to avoid duplicate records
             DonorMatch match =
-                    new DonorMatch();
+                    donorMatchRepository
+                            .findByDonor_User_IdAndBloodRequest_Id(
+                                    donor.getUser().getId(),
+                                    request.getId()
+                            )
+                            .orElseGet(DonorMatch::new);
+
+            boolean isNewMatch = match.getId() == null;
 
             match.setBloodRequest(request);
-
             match.setDonor(donor);
-
             match.setDistanceKm(distance);
+            match.setCompatibilityScore(compatibilityScore);
+            match.setAvailabilityScore(availabilityScore);
+            match.setDonationHistoryScore(donationHistoryScore);
+            match.setReliabilityScore(reliabilityScore);
+            match.setBloodLinkScore(bloodLinkScore);
+            match.setFinalScore(finalScore);
 
-            match.setCompatibilityScore(
-                    compatibilityScore
-            );
+            if (isNewMatch) {
 
-            match.setAvailabilityScore(
-                    availabilityScore
-            );
+                match.setNotificationSent(false);
+                match.setAccepted(false);
 
-            match.setDonationHistoryScore(
-                    donationHistoryScore
-            );
+                // IMPORTANT:
+                // Ranked donor is not an actual applicant.
+                match.setApplicationStatus(
+                        DonorMatchStatus.NOT_APPLIED
+                );
 
-            match.setReliabilityScore(
-                    reliabilityScore
-            );
+            } else if (match.getApplicationStatus() == null) {
 
-            match.setBloodLinkScore(
-                    bloodLinkScore
-            );
-
-            match.setFinalScore(
-                    finalScore
-            );
-
-            match.setNotificationSent(false);
-
-            match.setAccepted(false);
+                // Fix old records with a null application status.
+                // Do not overwrite PENDING, ACCEPTED or REJECTED.
+                match.setApplicationStatus(
+                        DonorMatchStatus.NOT_APPLIED
+                );
+            }
 
             matches.add(match);
         }
 
-
-        // =================================================
-        // 3. SORT BY FINAL SCORE
-        // =================================================
+        // =====================================================
+        // SORTING
+        // PRIMARY: NEAREST DISTANCE
+        // SECONDARY: HIGHEST FINAL SCORE
+        // =====================================================
 
         matches.sort(
                 Comparator
                         .comparing(
-                                DonorMatch::getFinalScore
+                                DonorMatch::getDistanceKm,
+                                Comparator.nullsLast(
+                                        Comparator.naturalOrder()
+                                )
                         )
-                        .reversed()
+                        .thenComparing(
+                                DonorMatch::getFinalScore,
+                                Comparator.nullsLast(
+                                        Comparator.reverseOrder()
+                                )
+                        )
         );
 
+        // =====================================================
+        // SAVE MATCHES WITH RANK
+        // =====================================================
 
-        // =================================================
-        // 4. ASSIGN RANK + SAVE ONCE
-        // =================================================
+        List<DonorMatch> savedMatches = new ArrayList<>();
 
         int rank = 1;
-
-        List<DonorMatch> savedMatches =
-                new ArrayList<>();
-
 
         for (DonorMatch match : matches) {
 
             match.setRank(rank++);
 
-
             DonorMatch savedMatch =
                     donorMatchRepository.save(match);
-
-
-            System.out.println(
-                    "DonorMatch created: " +
-                            savedMatch.getId()
-            );
-
-
-            System.out.println(
-                    "Donor ID: " +
-                            savedMatch.getDonor().getId()
-            );
-
-
-            System.out.println(
-                    "Final Score: " +
-                            savedMatch.getFinalScore()
-            );
-
-
-            System.out.println(
-                    "DonorMatch ID: " +
-                            savedMatch.getId() +
-                            " | Rank: " +
-                            savedMatch.getRank()
-            );
-
 
             savedMatches.add(savedMatch);
         }
 
+        // No automatic notifications.
+        // Hospital manually selects donors and sends invitations.
 
-        // =================================================
-        // 5. REAL-TIME EMERGENCY ALERT
-        // =================================================
+        return savedMatches;
+    }
 
-        if (request.getPriority() ==
-                RequestPriority.CRITICAL) {
+    // =====================================================
+    // HAVERSINE DISTANCE CALCULATION
+    // =====================================================
 
-            savedMatches.stream()
-                    .limit(10)
-                    .forEach(match -> {
+    private Double calculateDistanceKm(
+            Number latitude1,
+            Number longitude1,
+            Number latitude2,
+            Number longitude2) {
 
-                        Donor donor =
-                                match.getDonor();
+        if (latitude1 == null ||
+                longitude1 == null ||
+                latitude2 == null ||
+                longitude2 == null) {
 
-                        EmergencyAlert alert =
-                                new EmergencyAlert(
-
-                                        request.getId(),
-
-                                        request.getBloodGroup(),
-
-                                        request.getHospital()
-                                                .getHospitalName(),
-
-                                        request.getHospital()
-                                                .getCity(),
-
-                                        request.getUnitsRequired(),
-
-                                        request.getPriority(),
-
-                                        match.getDistanceKm()
-                                );
-
-
-                        realtimeNotificationService
-                                .sendEmergencyAlert(
-                                        donor.getId(),
-                                        alert
-                                );
-                    });
+            return null;
         }
 
+        double lat1 = latitude1.doubleValue();
+        double lon1 = longitude1.doubleValue();
+        double lat2 = latitude2.doubleValue();
+        double lon2 = longitude2.doubleValue();
 
-        // =================================================
-        // 6. RETURN TOP 10
-        // =================================================
+        if (!Double.isFinite(lat1) ||
+                !Double.isFinite(lon1) ||
+                !Double.isFinite(lat2) ||
+                !Double.isFinite(lon2) ||
+                Math.abs(lat1) > 90 ||
+                Math.abs(lat2) > 90 ||
+                Math.abs(lon1) > 180 ||
+                Math.abs(lon2) > 180) {
 
-        return savedMatches
-                .stream()
-                .limit(10)
-                .toList();
+            return null;
+        }
+
+        double earthRadiusKm = 6371.0;
+
+        double latDistance = Math.toRadians(lat2 - lat1);
+        double lonDistance = Math.toRadians(lon2 - lon1);
+
+        double a =
+                Math.sin(latDistance / 2) *
+                        Math.sin(latDistance / 2) +
+                        Math.cos(Math.toRadians(lat1)) *
+                                Math.cos(Math.toRadians(lat2)) *
+                                Math.sin(lonDistance / 2) *
+                                Math.sin(lonDistance / 2);
+
+        double c = 2 * Math.atan2(
+                Math.sqrt(a),
+                Math.sqrt(1 - a)
+        );
+
+        return earthRadiusKm * c;
     }
 }

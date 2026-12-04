@@ -1,3 +1,4 @@
+
 import React from 'react'
 import {
     BrowserRouter as Router,
@@ -6,26 +7,21 @@ import {
     Navigate
 } from 'react-router-dom'
 
-// Layout
 import Layout from './components/Layout.jsx'
 
-// Authentication
 import Login from './pages/Login.jsx'
 import Registration from './pages/Registration.jsx'
 
-// Dashboards
 import AdminDashboard from './pages/AdminDashboard.jsx'
 import DonorDashboard from './pages/DonorDashboard.jsx'
 import PatientDashboard from './pages/PatientDashboard.jsx'
 import HospitalDashboard from './pages/HospitalDashboard.jsx'
 import BloodBankDashboard from './pages/BloodBankDashboard.jsx'
 
-// Profiles
 import DonorProfile from './pages/DonorProfile.jsx'
 import PatientProfile from './pages/PatientProfile.jsx'
 import HospitalProfile from './pages/HospitalProfile.jsx'
 
-// Other pages
 import DonationHistory from './pages/DonationHistory.jsx'
 import DonorRanking from './pages/DonorRanking.jsx'
 import EligibleDonors from './pages/EligibleDonors.jsx'
@@ -36,43 +32,13 @@ import BloodRequestDetails from './pages/BloodRequestDetails.jsx'
 
 import BloodAllocation from './pages/BloodAllocation.jsx'
 import Notifications from './pages/Notifications.jsx'
-
-
-// ======================================================
-// LOGIN PAGE
-// ======================================================
-//
-// "/" will ALWAYS open the Login page.
-//
-// Even if an old token exists, "/" will still show Login.
-// After successful login, Login.jsx redirects to /dashboard.
-// ======================================================
+import ChatPage from './pages/ChatPage.jsx'
 
 const AuthRedirect = () => {
-
     return <Login />
 }
 
-
-// ======================================================
-// PROTECTED ROUTE
-// ======================================================
-//
-// All application pages are protected.
-//
-// If there is no token:
-//     /dashboard
-//          ↓
-//     /
-//          ↓
-//     Login page
-//
-// If token exists:
-//     Allow access to application.
-// ======================================================
-
 const ProtectedRoute = ({ children }) => {
-
     const token = localStorage.getItem('token')
 
     if (!token) {
@@ -82,13 +48,7 @@ const ProtectedRoute = ({ children }) => {
     return children
 }
 
-
-// ======================================================
-// ROLE BASED DASHBOARD
-// ======================================================
-
 const RoleDashboard = () => {
-
     const user = JSON.parse(
         localStorage.getItem('user') || '{}'
     )
@@ -96,7 +56,6 @@ const RoleDashboard = () => {
     const role = user?.role
 
     switch (role) {
-
         case 'ADMIN':
             return <AdminDashboard />
 
@@ -107,7 +66,7 @@ const RoleDashboard = () => {
             return <PatientDashboard />
 
         case 'HOSPITAL':
-            return <HospitalDashboard />
+            return <HospitalDashboard user={user} />
 
         case 'BLOOD_BANK':
             return <BloodBankDashboard />
@@ -117,19 +76,12 @@ const RoleDashboard = () => {
     }
 }
 
-
-// ======================================================
-// SETTINGS / PROFILE REDIRECT
-// ======================================================
-
 const ProfileRedirect = () => {
-
     const user = JSON.parse(
         localStorage.getItem('user') || '{}'
     )
 
     switch (user?.role) {
-
         case 'DONOR':
             return <Navigate to="/donor-profile" replace />
 
@@ -144,27 +96,14 @@ const ProfileRedirect = () => {
     }
 }
 
-
-// ======================================================
-// APPLICATION ROUTES
-// ======================================================
-
 const AppRoutes = () => {
-
     return (
         <Layout>
-
             <Routes>
-
-                {/* ================= DASHBOARD ================= */}
-
                 <Route
                     path="/dashboard"
                     element={<RoleDashboard />}
                 />
-
-
-                {/* ================= PROFILE ================= */}
 
                 <Route
                     path="/settings"
@@ -186,9 +125,6 @@ const AppRoutes = () => {
                     element={<HospitalProfile />}
                 />
 
-
-                {/* ================= DONOR ================= */}
-
                 <Route
                     path="/donation-history"
                     element={<DonationHistory />}
@@ -203,9 +139,6 @@ const AppRoutes = () => {
                     path="/eligible-donors"
                     element={<EligibleDonors />}
                 />
-
-
-                {/* ================= BLOOD REQUEST ================= */}
 
                 <Route
                     path="/blood-request/create"
@@ -227,65 +160,42 @@ const AppRoutes = () => {
                     element={<BloodRequestDetails />}
                 />
 
-
-                {/* ================= BLOOD ALLOCATION ================= */}
-
                 <Route
                     path="/blood-allocation"
                     element={<BloodAllocation />}
                 />
-
-
-                {/* ================= NOTIFICATIONS ================= */}
 
                 <Route
                     path="/notifications"
                     element={<Notifications />}
                 />
 
-
-                {/* ================= UNKNOWN URL ================= */}
-
                 <Route
                     path="*"
                     element={<Navigate to="/dashboard" replace />}
                 />
-
             </Routes>
-
         </Layout>
     )
 }
 
-
-// ======================================================
-// APP
-// ======================================================
-
 function App() {
-
     return (
         <Router>
-
             <Routes>
-
-                {/* ================= LOGIN ================= */}
-
                 <Route
                     path="/"
                     element={<AuthRedirect />}
                 />
-
-
-                {/* ================= REGISTRATION ================= */}
+                <Route
+                    path="/chat/:matchId"
+                    element={<ChatPage />}
+                />
 
                 <Route
                     path="/register"
                     element={<Registration />}
                 />
-
-
-                {/* ================= PROTECTED APPLICATION ================= */}
 
                 <Route
                     path="/*"
@@ -295,9 +205,7 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
-
             </Routes>
-
         </Router>
     )
 }

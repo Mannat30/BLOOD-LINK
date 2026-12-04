@@ -1,3 +1,4 @@
+
 package com.bloodlink.bloodlink_backend.entity;
 
 import com.bloodlink.bloodlink_backend.Enum.NotificationStatus;
@@ -34,6 +35,10 @@ public class Notification {
 
     @Column(nullable = false, length = 1000)
     private String message;
+
+    // Notification type
+    @Column(name = "type", nullable = false)
+    private String type;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
