@@ -35,12 +35,7 @@ const roles = [
     description: 'Manage blood requirements',
     icon: HiOfficeBuilding
   },
-  {
-    value: 'BLOOD_BANK',
-    label: 'Blood Bank',
-    description: 'Manage blood inventory',
-    icon: HiHeart
-  }
+
 ]
 
 const bloodGroups = [
@@ -227,9 +222,9 @@ const Registration = () => {
                 </h2>
 
                 <p className="mt-6 max-w-md text-sm leading-7 text-red-100 xl:text-base">
-                  Whether you're a donor, patient, hospital or
-                  blood bank, BloodLink helps connect you with
-                  the people and resources that matter.
+                  Whether you're a donor, patient or hospital,
+                  BloodLink helps connect you with
+                  the people and resources that matter..
                 </p>
 
                 <div className="mt-10 space-y-4">
